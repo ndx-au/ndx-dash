@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ndx-au/ndx-dash/internal/auth"
 	"github.com/ndx-au/ndx-dash/internal/model"
 )
 
@@ -423,5 +425,73 @@ func TestAdminRedirectAndResponseValidation(t *testing.T) {
 		CurrentState: ClusterState{Generation: 12}, RollbackState: ClusterState{Generation: 15}, Now: now,
 	}); !errors.Is(err, ErrInvalidResponse) {
 		t.Fatalf("expected ErrInvalidResponse when directory returns lower generation, got %v", err)
+	}
+}
+
+func TestPass2HardeningControls(t *testing.T) {
+	_, adminPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, obsPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminCred, _ := NewAdminCredential("admin-p2", RoleAdmin, model.Provenance{SourceKind: model.SourceLive, ProfileID: "p2"}, adminPriv)
+	observerSPKI, _ := SPKIDigest(obsPriv.Public().(ed25519.PublicKey))
+
+	// B01: whitespace-padded SPKI must be rejected.
+	if _, err := ValidateSPKIDigest(" " + observerSPKI + " "); !errors.Is(err, ErrInvalidObserverSPKI) {
+		t.Fatalf("expected ErrInvalidObserverSPKI for whitespace-padded digest, got %v", err)
+	}
+
+	// N01: delimiter collision in clusterID/targetID must produce distinct confirmation digests.
+	if RevokeConfirmDigest("a:b", "c", 1) == RevokeConfirmDigest("a", "b:c", 1) {
+		t.Fatalf("RevokeConfirmDigest collided across delimiter boundary")
+	}
+
+	// B02: extreme future timestamp (year 3000, >292y duration overflow) must fail closed as ErrExpiredTimestamp.
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	farFuture := time.Date(3000, 1, 1, 0, 0, 0, 0, time.UTC)
+	nonce := auth.Token()
+	rawBody, _ := json.Marshal(SignedAdminRequest{
+		Action: "publish", AdminSPKI: adminCred.SPKIDigest, Nonce: nonce, Timestamp: farFuture, Payload: json.RawMessage(`{}`),
+	})
+	sig, _ := auth.Sign(adminPriv, rawBody)
+	verifier := NewRequestVerifier(5 * time.Minute)
+	if _, err := verifier.VerifyRequest(adminPriv.Public().(ed25519.PublicKey), rawBody, base64.StdEncoding.EncodeToString(sig), nonce, farFuture.Format(time.RFC3339Nano), now); !errors.Is(err, ErrExpiredTimestamp) {
+		t.Fatalf("expected ErrExpiredTimestamp on extreme future timestamp, got %v", err)
+	}
+
+	// B05: missing Action or altered RevokedAt in server response must fail closed with ErrInvalidResponse.
+	badMetaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v3/admin/publish":
+			_ = json.NewEncoder(w).Encode(AdminResponse{OK: true, Accepted: true, Action: "", Generation: 2})
+		case "/v3/admin/revoke":
+			var signed SignedAdminRequest
+			_ = json.NewDecoder(r.Body).Decode(&signed)
+			var payload struct {
+				Tombstone Tombstone `json:"tombstone"`
+			}
+			_ = json.Unmarshal(signed.Payload, &payload)
+			altered := payload.Tombstone
+			altered.RevokedAt = altered.RevokedAt.Add(time.Minute)
+			_ = json.NewEncoder(w).Encode(AdminResponse{OK: true, Accepted: true, Action: "revoke", Generation: 12, Tombstone: &altered})
+		}
+	}))
+	defer badMetaSrv.Close()
+	c := &Client{HTTP: badMetaSrv.Client()}
+	if _, err := c.Publish(context.Background(), adminCred, observerSPKI, PublishRequest{
+		Endpoint: badMetaSrv.URL, CurrentGeneration: 1, Now: now,
+		Envelope: RecordEnvelope{NetworkID: "m", Generation: 2, PrevGeneration: 1, Payload: []byte("{}"), PreAuthSig: []byte("sig")},
+	}); !errors.Is(err, ErrInvalidResponse) {
+		t.Fatalf("expected ErrInvalidResponse on missing Action, got %v", err)
+	}
+	if _, err := c.Revoke(context.Background(), adminCred, observerSPKI, RevokeRequest{
+		Endpoint: badMetaSrv.URL, ClusterID: "m", TargetID: "dev-1", CurrentGeneration: 11,
+		ConfirmDigest: RevokeConfirmDigest("m", "dev-1", 11), Now: now,
+	}); !errors.Is(err, ErrInvalidResponse) {
+		t.Fatalf("expected ErrInvalidResponse on altered RevokedAt, got %v", err)
 	}
 }

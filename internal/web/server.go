@@ -239,6 +239,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a, err = s.start()
 			if err != nil {
 				s.mu.Unlock()
+				if errors.Is(err, errHistoryPersist) {
+					http.Error(w, "Event history persistence failed", 500)
+					return
+				}
 				http.Error(w, "Target unavailable", 503)
 				return
 			}

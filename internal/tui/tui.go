@@ -84,9 +84,15 @@ func New(s console.Source, opt Options) (*Model, error) {
 			return nil, err
 		}
 		a.obs.Provenance = p
-		_ = a.clusters.SetSnapshot(p, a.obs)
-		if rawPin, pinErr := os.ReadFile(c.PinPath); pinErr == nil {
-			_ = a.clusters.SetPin(p, string(rawPin))
+		if err := a.clusters.SetSnapshot(p, a.obs); err != nil {
+			return nil, err
+		}
+		rawPin, pinErr := os.ReadFile(c.PinPath)
+		if pinErr != nil {
+			return nil, pinErr
+		}
+		if err := a.clusters.SetPin(p, string(rawPin)); err != nil {
+			return nil, err
 		}
 		return a, nil
 	}
@@ -350,8 +356,18 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				a.refresh()
 				if a.obs.Verification != m.Failed {
-					if rawPin, pinErr := os.ReadFile(c.PinPath); pinErr == nil {
-						_ = a.clusters.SetPin(p, string(rawPin))
+					rawPin, pinErr := os.ReadFile(c.PinPath)
+					if pinErr == nil {
+						pinErr = a.clusters.SetPin(p, string(rawPin))
+					}
+					if pinErr != nil {
+						a.notice = "Pin cache failed: " + pinErr.Error()
+						failed := m.Observe(p, time.Now(), m.Topology{})
+						failed.Freshness = m.Unknown
+						failed.Verification = m.Failed
+						failed.Detail = pinErr.Error()
+						failed.Value.Admission = m.Evidence{Freshness: m.Unknown}.Explain()
+						a.obs = failed
 					}
 				}
 			}

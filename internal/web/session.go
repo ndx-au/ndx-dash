@@ -109,8 +109,12 @@ func (s *server) switchCluster(a *session, clusterID string) error {
 	a.reviewed = nil
 	a.last = m.ApprovalDecision{}
 	cachedObs.Provenance = p
-	_ = a.clusters.SetSnapshot(p, cachedObs)
-	_ = a.clusters.SetPin(p, pinData)
+	if err := a.clusters.SetSnapshot(p, cachedObs); err != nil {
+		return err
+	}
+	if err := a.clusters.SetPin(p, pinData); err != nil {
+		return err
+	}
 	if s.history != nil && p.SourceKind != m.SourceDemo {
 		if err := s.history.Append(events.Event{
 			Topic:      "cluster",
@@ -187,13 +191,26 @@ func (s *server) switchTo(a *session, practice bool) error {
 	return a.bus.Publish(ev)
 }
 
+func observationFreshAt(obs ndxip.Observation, now time.Time) bool {
+	if obs.Freshness != m.Fresh || obs.ObservedAt.IsZero() || now.Sub(obs.ObservedAt) > time.Second {
+		return false
+	}
+	for _, exp := range obs.Value.Expiry {
+		if !exp.Expires.IsZero() && !exp.Expires.After(now) {
+			return false
+		}
+	}
+	return true
+}
+
 func (a *session) read(q *m.Query) (ndxip.Observation, error) {
 	if a.source.Demo == nil && a.source.Bundle == "" {
 		return m.Observe(a.target, time.Now(), m.Topology{}), nil
 	}
+	now := time.Now()
 	if q == nil && a.clusters != nil && a.activeCluster != "" {
 		if cached, ok := a.clusters.Snapshot(); ok {
-			if obs, ok := cached.(ndxip.Observation); ok && obs.Provenance == a.target {
+			if obs, ok := cached.(ndxip.Observation); ok && obs.Provenance == a.target && observationFreshAt(obs, now) {
 				return obs, nil
 			}
 		}
@@ -204,7 +221,9 @@ func (a *session) read(q *m.Query) (ndxip.Observation, error) {
 	}
 	o.Provenance = a.target
 	if q == nil && a.clusters != nil && a.activeCluster != "" {
-		_ = a.clusters.SetSnapshot(a.target, o)
+		if err := a.clusters.SetSnapshot(a.target, o); err != nil {
+			return ndxip.Observation{}, err
+		}
 	}
 	return o, nil
 }

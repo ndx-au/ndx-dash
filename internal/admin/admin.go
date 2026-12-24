@@ -88,12 +88,12 @@ func SPKIDigest(pub ed25519.PublicKey) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// ValidateSPKIDigest validates and canonicalizes a 64-character hex SHA-256 SPKI digest.
+// ValidateSPKIDigest validates and canonicalizes a strict 64-character hex SHA-256 SPKI digest (no surrounding whitespace).
 func ValidateSPKIDigest(raw string) (string, error) {
-	canonical := strings.ToLower(strings.TrimSpace(raw))
-	if len(canonical) != sha256.Size*2 {
+	if len(raw) != sha256.Size*2 {
 		return "", ErrInvalidObserverSPKI
 	}
+	canonical := strings.ToLower(raw)
 	decoded, err := hex.DecodeString(canonical)
 	if err != nil || len(decoded) != sha256.Size {
 		return "", ErrInvalidObserverSPKI
@@ -311,9 +311,10 @@ type SignedAdminRequest struct {
 	Payload   json.RawMessage `json:"payload"`
 }
 
-// RevokeConfirmDigest computes the deterministic confirmation digest bound to clusterID, targetID, and generation.
+// RevokeConfirmDigest computes the deterministic confirmation digest bound unambiguously to clusterID, targetID, and generation.
 func RevokeConfirmDigest(clusterID, targetID string, generation uint64) string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("ndx-admin-revoke:%s:%s:%d", clusterID, targetID, generation)))
+	encoded, _ := json.Marshal([]any{"ndx-admin-revoke", clusterID, targetID, generation})
+	sum := sha256.Sum256(encoded)
 	return hex.EncodeToString(sum[:])
 }
 
@@ -371,11 +372,9 @@ func (v *RequestVerifier) VerifyRequest(pub ed25519.PublicKey, body []byte, sigH
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	diff := now.UTC().Sub(signed.Timestamp.UTC())
-	if diff < 0 {
-		diff = -diff
-	}
-	if diff > v.window {
+	nowUTC := now.UTC()
+	tsUTC := signed.Timestamp.UTC()
+	if tsUTC.Before(nowUTC.Add(-v.window)) || tsUTC.After(nowUTC.Add(v.window)) {
 		return SignedAdminRequest{}, ErrExpiredTimestamp
 	}
 
@@ -493,7 +492,7 @@ func (c *Client) postSigned(ctx context.Context, base *url.URL, path, action str
 	if !out.OK && !out.Accepted {
 		return AdminResponse{}, ErrInvalidResponse
 	}
-	if out.Action != "" && out.Action != action {
+	if out.Action != action {
 		return AdminResponse{}, ErrInvalidResponse
 	}
 	return out, nil
@@ -580,11 +579,13 @@ func (c *Client) Revoke(ctx context.Context, cred AdminCredential, observerSPKI 
 	if err != nil {
 		return AdminResponse{}, err
 	}
-	// Never synthesize a missing tombstone locally; require directory confirmation.
+	// Never synthesize a missing tombstone locally; require full directory confirmation including RevokedAt.
 	if res.Generation < newGen || res.Tombstone == nil ||
 		res.Tombstone.TombstoneID != tombstone.TombstoneID ||
 		res.Tombstone.TargetID != req.TargetID ||
-		res.Tombstone.Generation != newGen {
+		res.Tombstone.Generation != newGen ||
+		res.Tombstone.RevokedAt.IsZero() ||
+		!res.Tombstone.RevokedAt.UTC().Equal(tombstone.RevokedAt.UTC()) {
 		return AdminResponse{}, ErrInvalidResponse
 	}
 	return res, nil
