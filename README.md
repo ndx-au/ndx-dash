@@ -22,6 +22,18 @@ NDX Dash uses small capability-driven provider interfaces:
 - `providers/hermes`: Connects to an authenticated out-of-band review contract for human Class 3 (C3) approvals.
 - `providers/phc`: Reserves an extension point for future providers.
 
+## Screenshots
+
+NDX Dash provides the same operator data in a browser console and a terminal interface.
+
+### Web Console
+
+![NDX Dash Web Topology and Edge Grant Drawer](docs/assets/web-topology.png)
+
+### Terminal UI
+
+![NDX Dash Terminal UI Overview with Hints](docs/assets/tui-overview.png)
+
 ## Key Capabilities
 
 NDX Dash focuses on two primary operator capabilities:
@@ -44,6 +56,7 @@ NDX Dash enforces strict default boundaries:
 Read these guides and repository documents to understand NDX Dash, its architecture, and its delivery workflow:
 
 - [Getting Started](docs/getting-started.md): Build `ndx-dash`, run Demo Mode, use Hints Mode, and preview onboarding tracks.
+- [C3 Approval Inbox](docs/c3-approval-inbox.md): Review pending Hermes Class 3 requests with single-use intent-bound decisions.
 - [Architecture](docs/architecture.md): Four-layer NDX model, shared Go core, capability providers, and security boundaries.
 - [FAQ](docs/faq.md): Three-question answers on modes, quorum, `RelayGrant`, C1/C2/C3, `:why`, `sn.secret.ref`, and `sentinel-dash` retirement.
 - [GitHub Wiki](https://github.com/ndx-au/ndx-dash/wiki): Operator wiki home, architecture guide, and FAQ.

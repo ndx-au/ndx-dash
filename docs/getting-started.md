@@ -26,13 +26,19 @@ CGO_ENABLED=0 go build -o ndx-dash ./cmd/ndx-dash
 
 Demo Mode runs offline with zero network calls and zero local host probes.
 
-1. Start NDX Dash in Demo Mode:
+1. Start the Terminal UI in Demo Mode:
 
 ```bash
-./ndx-dash --demo
+./ndx-dash tui --demo
 ```
 
-2. Explore the simulated mesh, **NDX Sentinel** nodes, and pending C3 approvals safely.
+2. Or start the local Web console in Demo Mode:
+
+```bash
+./ndx-dash web --demo
+```
+
+3. Open `http://127.0.0.1:8787` in your browser to explore the mesh, **NDX Sentinel**, and C3 approvals.
 
 <!-- ndx-ste-mode: description -->
 ## Hints Mode
@@ -49,8 +55,8 @@ You can enable or disable Hints Mode in your operator preferences at any time.
 
 ## Guided Onboarding Tracks
 
-NDX Dash includes three guided onboarding tracks for common operator workflows:
+NDX Dash includes three offline guided onboarding tracks for common operator workflows:
 
-- **`ndx-ip` Sovereign Mesh**: Connect to a read-only `ndx-ip` observer socket or inspect an offline `bundle-*.ndx` with `pin.json`.
-- **NDX Sentinel Server Management**: Connect to **NDX Sentinel** over Server HTTP (Ed25519 signed), local Companion sockets, or `ndx-ip` Mesh.
-- **Yin-Yang Fleet**: Combine `ndx-ip` mesh visibility, **NDX Sentinel** automation status, and Hermes C3 approvals in one workspace.
+- **Track 1 · `ndx-ip` Sovereign Mesh**: Trace a directional grant from discovery to revocation, or inspect an offline `bundle-*.ndx` with `pin.json`.
+- **Track 2 · NDX Sentinel Server Management**: Follow a durable `Customer Sync` run from kit and allowed origin to live logs and license status.
+- **Track 3 · Yin-Yang Fleet**: Inspect `snlite` Companion, check a CRM-ready kit, and simulate a Hermes C3 approval without starting execution.
