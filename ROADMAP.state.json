@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndx-dash",
-  "reconciled_at": "2026-12-24T07:39:52Z",
+  "reconciled_at": "2026-12-24T07:52:40Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "fb0635cce9d27b3e71657e7ceef883ac1447b7ae0c84b4452e34fabc2b47751d",
+  "roadmap_sha256": "5034005632b1e841bb35cee7b1184a928259494189b6a8e8c9ca5f6a3750a727",
   "phases": {
     "P00": {
       "milestone": "M0",
@@ -156,7 +156,7 @@
     },
     "P02": {
       "milestone": "M1",
-      "status": "in_progress",
+      "status": "complete",
       "required_slices": [
         "P02-S01",
         "P02-S02",
@@ -171,9 +171,9 @@
           "dependencies": [
             "P01"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:25:53Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T07:52:32Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/10"
           ]
@@ -186,9 +186,9 @@
           "dependencies": [
             "P02-S01"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:25:54Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T07:52:35Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/11"
           ]
@@ -202,9 +202,9 @@
             "P02-S01",
             "P02-S02"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:25:56Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T07:52:39Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/12"
           ]
@@ -214,9 +214,77 @@
     },
     "P03": {
       "milestone": "M2",
-      "status": "unplanned",
-      "required_slices": [],
-      "slices": [],
+      "status": "in_progress",
+      "required_slices": [
+        "P03-S01",
+        "P03-S02",
+        "P03-S03",
+        "P03-S04"
+      ],
+      "slices": [
+        {
+          "id": "P03-S01",
+          "issue_number": 13,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/13",
+          "title": "[P03-S01] Embedded Go Web BFF (ndx-dash web), strict security defaults, and SSE with Last-Event-ID",
+          "dependencies": [
+            "P02"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:40:29Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/13"
+          ]
+        },
+        {
+          "id": "P03-S02",
+          "issue_number": 14,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/14",
+          "title": "[P03-S02] Interactive Capability-Flow Topology Graph, :why drawer, Raft/DNS/Expiry, and Bundle Inspector views",
+          "dependencies": [
+            "P03-S01"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:40:30Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/14"
+          ]
+        },
+        {
+          "id": "P03-S03",
+          "issue_number": 15,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/15",
+          "title": "[P03-S03] Web Hints Mode toggle, Welcome screen, Try Demo Mode, source switching, and Guided Onboarding Track 1",
+          "dependencies": [
+            "P03-S02"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:40:31Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/15"
+          ]
+        },
+        {
+          "id": "P03-S04",
+          "issue_number": 16,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/16",
+          "title": "[P03-S04] Independent P03 verification gate, tri-OS checks, and Web + Track 1 docs + wiki",
+          "dependencies": [
+            "P03-S01",
+            "P03-S02",
+            "P03-S03"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:40:33Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/16"
+          ]
+        }
+      ],
       "anomalies": []
     },
     "P04": {

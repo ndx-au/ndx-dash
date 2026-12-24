@@ -88,7 +88,11 @@
   1. Attempt wildcard bind (`0.0.0.0`) without explicit auth/TLS flags and confirm startup fails closed.
   2. Send a cross-origin/invalid `Host` or missing CSRF token request and confirm HTTP rejection.
   3. Inject a delayed `SourceDemo` SSE event after switching to a real target and confirm rejection; disable Hints and confirm mandatory security warnings and `DEMO` badges stay visible.
-- **Workslice mappings** — Roadmap-level until `P03` phase entry.
+- **Workslice mappings** —
+  - `P03-S01` -> [#13](https://github.com/ndx-au/ndx-dash/issues/13) (Embedded Go Web BFF `ndx-dash web`, strict security defaults, and SSE with `Last-Event-ID`; deps: `P02`)
+  - `P03-S02` -> [#14](https://github.com/ndx-au/ndx-dash/issues/14) (Interactive Capability-Flow Topology Graph, `:why` drawer, Raft/DNS/Expiry, and Bundle Inspector views; deps: `P03-S01`)
+  - `P03-S03` -> [#15](https://github.com/ndx-au/ndx-dash/issues/15) (Web Hints Mode toggle, Welcome screen, Try Demo Mode, source switching, and Guided Onboarding Track 1; deps: `P03-S02`)
+  - `P03-S04` -> [#16](https://github.com/ndx-au/ndx-dash/issues/16) (Independent P03 verification gate, tri-OS checks, and Web + Track 1 docs + wiki; deps: `P03-S01`, `P03-S02`, `P03-S03`)
 
 ### P04 — NDX Sentinel Provider (`providers/sentinel`) & Onboarding Track 2
 
