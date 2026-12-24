@@ -165,7 +165,16 @@ func (a *Model) refresh() {
 		_, p, _ := a.clusters.Active()
 		o.Provenance = p
 		if a.query == nil {
-			_ = a.clusters.SetSnapshot(p, o)
+			if err := a.clusters.SetSnapshot(p, o); err != nil {
+				a.notice = "Snapshot cache failed: " + err.Error()
+				failed := m.Observe(p, time.Now(), m.Topology{})
+				failed.Freshness = m.Unknown
+				failed.Verification = m.Failed
+				failed.Detail = err.Error()
+				failed.Value.Admission = m.Evidence{Freshness: m.Unknown}.Explain()
+				a.obs = failed
+				return
+			}
 		}
 	}
 	a.obs = o

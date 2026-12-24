@@ -191,29 +191,9 @@ func (s *server) switchTo(a *session, practice bool) error {
 	return a.bus.Publish(ev)
 }
 
-func observationFreshAt(obs ndxip.Observation, now time.Time) bool {
-	if obs.Freshness != m.Fresh || obs.ObservedAt.IsZero() || now.Sub(obs.ObservedAt) > time.Second {
-		return false
-	}
-	for _, exp := range obs.Value.Expiry {
-		if !exp.Expires.IsZero() && !exp.Expires.After(now) {
-			return false
-		}
-	}
-	return true
-}
-
 func (a *session) read(q *m.Query) (ndxip.Observation, error) {
 	if a.source.Demo == nil && a.source.Bundle == "" {
 		return m.Observe(a.target, time.Now(), m.Topology{}), nil
-	}
-	now := time.Now()
-	if q == nil && a.clusters != nil && a.activeCluster != "" {
-		if cached, ok := a.clusters.Snapshot(); ok {
-			if obs, ok := cached.(ndxip.Observation); ok && obs.Provenance == a.target && observationFreshAt(obs, now) {
-				return obs, nil
-			}
-		}
 	}
 	o, err := a.source.Read(q)
 	if err != nil || o.Provenance != a.original {
