@@ -36,7 +36,7 @@ type dashboard struct {
 	Topology                m.Topology
 	CSRF                    string
 	Cursor                  uint64
-	Demo, Connected, Strict bool
+	Demo, Connected, HasBundle, Strict bool
 	Clusters                []app.Cluster
 	ActiveCluster           string
 	Hints                   map[string]hints.Hint
@@ -47,13 +47,13 @@ type dashboard struct {
 	Countdown               []string
 }
 
-func (a *session) view(o ndxip.Observation, v preferences.Settings) dashboard {
+func (a *session) view(o ndxip.Observation, v preferences.Settings, hasSentinel bool) dashboard {
 	d := dashboard{
 		Review: a.source.Reviewer != nil, FleetSteps: onboarding.Steps("yinyang"), FleetProgress: v.Tutorials["yinyang"],
 		Report: console.Status(o), Topology: o.Value, CSRF: a.csrf,
-		Demo: a.source.Demo != nil, Connected: a.source.Demo != nil || a.source.Bundle != "",
+		Demo: a.source.Demo != nil, Connected: a.source.Demo != nil || a.source.Bundle != "" || a.source.Live != nil, HasBundle: a.source.Bundle != "",
 		Steps: onboarding.Steps("mesh"), States: a.states, Progress: v.Tutorials["mesh"],
-		Sentinel:      a.source.Demo != nil || a.target.SourceKind == m.SourceLive && a.source.Reviewer == nil,
+		Sentinel:      a.source.Demo != nil || hasSentinel,
 		SentinelSteps: onboarding.Steps("sentinel"), SentinelProgress: v.Tutorials["sentinel"],
 	}
 	if batch, err := a.bus.Replay(a.target, 0); err == nil && len(batch) > 0 {
@@ -95,7 +95,7 @@ func (a *session) view(o ndxip.Observation, v preferences.Settings) dashboard {
 	}
 	if d.Connected {
 		sample := fmt.Sprintf("Reachable %t · Quorum %s", d.DirectoryReachable, d.VerifiedQuorum)
-		if !d.Demo {
+		if !d.Demo && a.source.Live == nil {
 			sample = "Not probed · Quorum " + d.VerifiedQuorum
 		}
 		if len(a.timeline) == 0 || a.timeline[len(a.timeline)-1] != sample {
@@ -293,7 +293,7 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
 		http.Error(w, "Cannot save preferences", 500)
 		return
 	}
-	d := a.view(o, v)
+	d := a.view(o, v, s.targetClient != nil)
 	d.Strict = s.demo
 	switch route {
 	case "GET /":

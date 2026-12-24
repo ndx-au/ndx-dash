@@ -2,8 +2,11 @@
 package web
 
 import (
+	"context"
 	"crypto/subtle"
+	"crypto/x509"
 	"embed"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,9 +23,15 @@ import (
 	"github.com/ndx-au/ndx-dash/internal/app"
 	"github.com/ndx-au/ndx-dash/internal/auth"
 	"github.com/ndx-au/ndx-dash/internal/events"
+	m "github.com/ndx-au/ndx-dash/internal/model"
 	"github.com/ndx-au/ndx-dash/internal/preferences"
 	"github.com/ndx-au/ndx-dash/internal/privatefile"
+	"github.com/ndx-au/ndx-dash/internal/profiles"
+	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel"
+	"github.com/ndx-au/ndx-ip/core/identity"
+	w "github.com/ndx-au/ndx-ip/core/wire"
+	"github.com/ndx-au/ndx-ip/enrollment"
 )
 
 //go:embed static/* index.html
@@ -42,6 +51,7 @@ type Options struct {
 	Token        string
 	TargetClient *sentinel.Client
 	ReviewClient *hermes.Client
+	Live         *ndxip.Collector
 	Clusters     []app.Cluster
 }
 
@@ -54,6 +64,7 @@ func NewHandler(opt Options) (http.Handler, error) {
 		config: config{
 			review:       opt.ReviewClient,
 			targetClient: opt.TargetClient,
+			live:         opt.Live,
 			clusters:     opt.Clusters,
 			token:        opt.Token,
 			bundle:       opt.Bundle,
@@ -77,11 +88,13 @@ func NewHandler(opt Options) (http.Handler, error) {
 const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 type config struct {
-	review                                                         *hermes.Client
-	targetClient                                                   *sentinel.Client
-	clusters                                                       []app.Cluster
-	listen, socket, cert, key, token, bundle, pin, prefs, eventLog string
-	demo                                                           bool
+	review                                                                         *hermes.Client
+	targetClient                                                                   *sentinel.Client
+	live                                                                           *ndxip.Collector
+	clusters                                                                       []app.Cluster
+	listen, socket, cert, key, token, publicHost, bundle, pin, prefs, eventLog     string
+	streams, caFile, clientCert, clientKey, viewerID, pinStoreDir, liveProfileName string
+	demo                                                                           bool
 }
 
 func Run(args []string) error {
@@ -96,15 +109,43 @@ func Run(args []string) error {
 	f.StringVar(&c.cert, "tls-cert", "", "TLS certificate")
 	f.StringVar(&c.key, "tls-key", "", "TLS private key")
 	f.StringVar(&c.token, "auth-token", "", "bearer token or HTTP Basic password")
+	f.StringVar(&c.publicHost, "public-host", "", "explicit external Host name for TLS+auth reverse-proxy setups")
 	f.StringVar(&c.bundle, "bundle", "", "public bundle-*.ndx")
 	f.StringVar(&c.pin, "pin", "", "independent pin.json")
+	f.StringVar(&c.streams, "streams", "", "comma-separated live ndx-ip directory https://.../v3/stream URLs")
+	f.StringVar(&c.caFile, "ca", "", "directory CA PEM file for live --streams")
+	f.StringVar(&c.clientCert, "client-cert", "", "client TLS certificate PEM for live --streams")
+	f.StringVar(&c.clientKey, "client-key", "", "client TLS key PEM for live --streams")
+	f.StringVar(&c.viewerID, "viewer", "", "viewer device ID (ndi:...) for live --streams")
+	f.StringVar(&c.pinStoreDir, "pin-store", "", "private 0700 directory for durable live collector pins")
+	f.StringVar(&c.liveProfileName, "profile-id", "live", "profile identifier for live --streams")
 	f.StringVar(&c.prefs, "prefs", "", "private preferences directory")
 	f.StringVar(&c.eventLog, "event-log", "", "optional absolute private JSONL event history path")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if f.NArg() != 0 || (c.bundle == "") != (c.pin == "") || c.demo && c.bundle != "" {
-		return errors.New("supply --bundle and --pin together outside --demo")
+	if f.NArg() != 0 {
+		return errors.New("unexpected positional arguments")
+	}
+	if c.streams == "" {
+		if (c.bundle == "") != (c.pin == "") || c.demo && c.bundle != "" {
+			return errors.New("supply --bundle and --pin together outside --demo")
+		}
+	} else {
+		if c.demo || c.bundle != "" || *clustersFile != "" || *hp != "" || *profile != "" {
+			return errors.New("select a single source")
+		}
+		if c.pin == "" || c.caFile == "" || c.clientCert == "" || c.clientKey == "" || c.viewerID == "" {
+			return errors.New("--streams requires --pin, --ca, --client-cert, --client-key, and --viewer")
+		}
+	}
+	if c.publicHost != "" {
+		if strings.ContainsAny(c.publicHost, " \t\r\n/@") || strings.Contains(c.publicHost, "://") {
+			return errors.New("invalid --public-host")
+		}
+		if c.cert == "" || c.key == "" || strings.TrimSpace(c.token) == "" {
+			return errors.New("--public-host requires --tls-cert, --tls-key, and --auth-token")
+		}
 	}
 	if c.eventLog != "" && c.demo {
 		return errors.New("--event-log is forbidden in --demo mode")
@@ -154,13 +195,86 @@ func Run(args []string) error {
 		}
 		c.prefs = filepath.Join(dir, "ndx-dash")
 	}
+	var liveCancel context.CancelFunc
+	if c.streams != "" {
+		pinRaw, err := os.ReadFile(c.pin)
+		if err != nil {
+			return err
+		}
+		var pin enrollment.Pin
+		if err := json.Unmarshal(pinRaw, &pin); err != nil {
+			return fmt.Errorf("parse live pin: %w", err)
+		}
+		dev, err := identity.ParseDeviceID(strings.TrimSpace(c.viewerID))
+		if err != nil {
+			return fmt.Errorf("parse viewer device id: %w", err)
+		}
+		caPEM, err := os.ReadFile(c.caFile)
+		if err != nil {
+			return err
+		}
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(caPEM) {
+			return errors.New("invalid --ca PEM")
+		}
+		pinDir := c.pinStoreDir
+		if pinDir == "" {
+			pinDir = filepath.Join(c.prefs, "pins")
+		}
+		if err := os.MkdirAll(pinDir, 0700); err != nil {
+			return err
+		}
+		if err := os.Chmod(pinDir, 0700); err != nil {
+			return err
+		}
+		var urls []string
+		for _, part := range strings.Split(c.streams, ",") {
+			if s := strings.TrimSpace(part); s != "" {
+				urls = append(urls, s)
+			}
+		}
+		prov := m.Provenance{SourceKind: m.SourceLive, ProfileID: c.liveProfileName, InstanceID: "directory", Generation: 1}
+		col, err := ndxip.NewCollector(ndxip.Config{
+			Streams:   urls,
+			ProfileID: c.liveProfileName,
+			Viewer:    w.ID(dev),
+			Pin:       pin,
+			Store:     profiles.PinStore{Path: pinDir, Target: prov},
+			Cert:      c.clientCert,
+			Key:       c.clientKey,
+			Roots:     roots,
+		})
+		if err != nil {
+			return err
+		}
+		c.live = col
+		ctx, cancel := context.WithCancel(context.Background())
+		liveCancel = cancel
+		go func() {
+			if runErr := col.Run(ctx); runErr != nil && ctx.Err() == nil {
+				fmt.Fprintln(os.Stderr, "live collector stopped:", runErr)
+			}
+		}()
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if col.Topology().Verification == m.Verified {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	if liveCancel != nil {
+		defer liveCancel()
+	}
 	l, err := c.bind()
 	if err != nil {
 		return err
 	}
 	defer l.Close()
 	host := l.Addr().String()
-	if c.socket != "" {
+	if c.publicHost != "" {
+		host = c.publicHost
+	} else if c.socket != "" {
 		host = "localhost"
 	} else if l.Addr().(*net.TCPAddr).IP.IsUnspecified() {
 		host = ""

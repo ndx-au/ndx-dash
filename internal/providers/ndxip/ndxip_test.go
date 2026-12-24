@@ -235,6 +235,14 @@ func TestCollector(t *testing.T) {
 	if !o.Value.Quorum.Reachable || o.Value.Quorum.Verification == m.Verified || !c.Why(src, ref, time.Now()).Allowed || o.Value.Generation != 1 || o.Provenance != p {
 		t.Fatal(o)
 	}
+	if len(o.Value.Edges) == 0 {
+		t.Fatal("expected live edges")
+	}
+	edge := o.Value.Edges[0]
+	explained := c.Explain(m.Query{From: edge.From, To: edge.To, Service: edge.Service}, time.Now())
+	if !explained.Value.Admission.Allowed || explained.Value.Admission.Verdict != "Allowed" {
+		t.Fatalf("expected live Explain Allowed, got %+v", explained.Value.Admission)
+	}
 	if c.supervisor.Diagnostics().Failovers == 0 {
 		t.Fatal("expected failover")
 	}

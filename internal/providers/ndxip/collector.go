@@ -46,6 +46,7 @@ type Collector struct {
 	supervisor snapshot.Supervisor
 	mu         sync.RWMutex
 	current    Observation
+	records    records
 	table      *admission.Table
 	reachable  bool
 	certs      []m.ExpiryItem
@@ -120,6 +121,27 @@ func (c *Collector) Why(src w.ID, ref service.ServiceRef, now time.Time) m.Admis
 	}
 	dns := slices.ContainsFunc(c.current.Value.DNS, func(r m.DNSRecord) bool { return r.Target == device(ref.Provider) })
 	return Why(c.table, src, ref, dns, f, now)
+}
+
+// Explain resolves a named directional query against the latest verified live view.
+func (c *Collector) Explain(q m.Query, now time.Time) Observation {
+	o := c.Topology()
+	c.mu.RLock()
+	rs := c.records
+	table := c.table
+	c.mu.RUnlock()
+	if len(rs) == 0 || table == nil {
+		o.Value.Admission = m.Evidence{Freshness: o.Freshness}.Explain()
+		return o
+	}
+	src, ref, ok := resolve(rs, q)
+	if !ok {
+		o.Value.Admission = m.Evidence{Freshness: o.Freshness}.Explain()
+		return o
+	}
+	dns := slices.ContainsFunc(o.Value.DNS, func(r m.DNSRecord) bool { return r.Target == device(ref.Provider) })
+	o.Value.Admission = Why(table, src, ref, dns, o.Freshness, now)
+	return o
 }
 
 type checkpoint struct {
@@ -205,6 +227,7 @@ func (c *Collector) apply(raw [][]byte) error {
 	c.mu.Lock()
 	c.floor = &next
 	c.current = o
+	c.records = rs
 	c.table = t
 	c.mu.Unlock()
 	if c.cfg.Bus != nil {

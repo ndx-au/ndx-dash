@@ -27,7 +27,7 @@
 <div class="tools"><button data-source="demo">Try Demo Mode</button><button data-source="real">Connect my infrastructure</button><a href="#overview">Skip for now</a></div></section>
 <section hidden id="overview"><h1>Mesh overview</h1>
 {{if .Connected}}<div class="cards">
-<div>Directory Reachable<b>{{if .Demo}}{{if .DirectoryReachable}}Yes{{else}}No{{end}}{{else}}Not probed{{end}}</b></div>
+<div>Directory Reachable<b>{{if ne .Source "OFFLINE"}}{{if .DirectoryReachable}}Yes{{else}}No{{end}}{{else}}Not probed{{end}}</b></div>
 <div>Verified Quorum<b>{{.VerifiedQuorum}}</b></div>
 <div>Snapshot · Generation {{.Generation}}<b>{{.Freshness}} · {{.SnapshotAge.Round 1000000000}}</b>{{.Verification}}</div>
 <div>Inventory<b>{{.PeerCount}} peers · {{.ServiceCount}} services</b></div></div>
@@ -82,7 +82,7 @@
 <p>Use only a public bundle and an independent pin. Never upload state.json or private keys.</p>
 <form><label>bundle-*.ndx <input required name="bundle" type="file" accept=".ndx"></label>
 <label>pin.json <input required name="pin" type="file" accept=".json"></label><button class="primary">Inspect public files</button></form>
-{{if .Connected}}<button id="configured">Inspect configured bundle</button>{{end}}
+{{if .HasBundle}}<button id="configured">Inspect configured bundle</button>{{end}}
 <pre id="result" aria-live="polite"></pre>{{end}}</section>
 </article>
 <aside hidden id="side">

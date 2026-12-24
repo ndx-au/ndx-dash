@@ -15,6 +15,7 @@ import (
 
 type Source struct {
 	Demo        *demo.Provider
+	Live        *ndxip.Collector
 	Reviewer    capabilities.ApprovalReviewer
 	Bundle, Pin string
 }
@@ -30,6 +31,12 @@ func (s Source) Read(q *m.Query) (ndxip.Observation, error) {
 			return s.Demo.Explain(*q), nil
 		}
 		return s.Demo.Topology(), nil
+	}
+	if s.Live != nil {
+		if q != nil {
+			return s.Live.Explain(*q, time.Now()), nil
+		}
+		return s.Live.Topology(), nil
 	}
 	if q != nil {
 		return ndxip.InspectQuery(s.Bundle, s.Pin, time.Now(), *q)

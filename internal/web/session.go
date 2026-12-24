@@ -151,6 +151,9 @@ func (s *server) switchTo(a *session, practice bool) error {
 		p = client.Source()
 	case s.targetClient != nil:
 		p = s.targetClient.Source()
+	case s.live != nil:
+		src = console.Source{Live: s.live}
+		p = s.live.Topology().Provenance
 	case s.bundle != "":
 		src = console.Source{Bundle: s.bundle, Pin: s.pin}
 		o, err := src.Read(nil)
@@ -192,11 +195,11 @@ func (s *server) switchTo(a *session, practice bool) error {
 }
 
 func (a *session) read(q *m.Query) (ndxip.Observation, error) {
-	if a.source.Demo == nil && a.source.Bundle == "" {
+	if a.source.Demo == nil && a.source.Bundle == "" && a.source.Live == nil {
 		return m.Observe(a.target, time.Now(), m.Topology{}), nil
 	}
 	o, err := a.source.Read(q)
-	if err != nil || o.Provenance != a.original {
+	if err != nil || (a.source.Live == nil && o.Provenance != a.original) || (a.source.Live != nil && (o.Provenance.SourceKind != a.original.SourceKind || o.Provenance.ProfileID != a.original.ProfileID)) {
 		return ndxip.Observation{}, events.ErrSource
 	}
 	o.Provenance = a.target

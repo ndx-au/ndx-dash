@@ -322,3 +322,17 @@ func TestResumeAndSourceIsolation(t *testing.T) {
 		t.Fatal("source leak")
 	}
 }
+
+func TestPublicHostAndStreamsFlags(t *testing.T) {
+	// --public-host must fail closed without TLS and auth token.
+	if err := Run([]string{"--demo", "--public-host", "dash.example.invalid"}); err == nil || !strings.Contains(err.Error(), "requires --tls-cert") {
+		t.Fatalf("expected TLS+auth requirement for --public-host, got %v", err)
+	}
+	if err := Run([]string{"--demo", "--public-host", "https://dash.example.invalid", "--tls-cert", "c", "--tls-key", "k", "--auth-token", "tok"}); err == nil || !strings.Contains(err.Error(), "invalid --public-host") {
+		t.Fatalf("expected invalid --public-host error, got %v", err)
+	}
+	// --streams requires pin, ca, client cert/key, and viewer.
+	if err := Run([]string{"--streams", "https://127.0.0.1:9443/v3/stream"}); err == nil || !strings.Contains(err.Error(), "--streams requires") {
+		t.Fatalf("expected --streams dependency error, got %v", err)
+	}
+}
