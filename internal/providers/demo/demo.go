@@ -17,14 +17,14 @@ type Clock struct{ now time.Time }
 func (c Clock) Now() time.Time { return c.now }
 
 type Provider struct {
-	mu                                  sync.Mutex
-	source                              m.Provenance
-	clock                               Clock
-	expires                             time.Time
-	quorum, revoked, companion, decided bool
-	stage                               int
-	epoch                               uint64
-	bus                                 *events.Bus
+	mu                                         sync.Mutex
+	source                                     m.Provenance
+	clock                                      Clock
+	expires                                    time.Time
+	stale, quorum, revoked, companion, decided bool
+	stage                                      int
+	epoch                                      uint64
+	bus                                        *events.Bus
 }
 
 func New(generation uint64, b *events.Bus) *Provider {
@@ -48,6 +48,7 @@ func (p *Provider) Reset() {
 	p.expires = p.clock.now.Add(time.Minute)
 	p.quorum = true
 	p.revoked = false
+	p.stale = false
 	p.decided = false
 	p.stage = 0
 	p.companion = false
@@ -99,16 +100,34 @@ func (p *Provider) Topology() m.Observation[m.Topology] {
 	if p.quorum {
 		q.Verification = m.Verified
 	}
-	a := m.AdmissionExplain{Allowed: true, Reason: "active CRM grant"}
-	switch {
-	case p.revoked:
-		a = m.AdmissionExplain{Reason: "revoked"}
-	case !p.clock.now.Before(p.expires):
-		a = m.AdmissionExplain{Reason: "relay expired"}
-	case !p.quorum:
-		a = m.AdmissionExplain{Reason: "unknown quorum"}
+	o := observe(p, m.Topology{
+		Generation: p.source.Generation,
+		Sites:      []m.Site{{ID: "hq", Name: "Office"}},
+		Peers:      []m.Peer{{ID: "laptop", SiteID: "hq"}, {ID: "crm", SiteID: "hq"}},
+		Edges:      []m.GrantEdge{{From: "laptop", To: "crm", Service: "https", Revoked: p.revoked}},
+		DNS:        []m.DNSRecord{{Name: "crm.example", Target: "crm"}},
+		Expiry:     []m.ExpiryItem{{Name: "RelayGrant", Expires: p.expires}},
+		Quorum:     q,
+		Services:   []m.Service{{Provider: "crm", Name: "https", Port: 443}},
+	})
+	if p.stale {
+		o.Freshness = m.Stale
 	}
-	return observe(p, m.Topology{Sites: []m.Site{{ID: "hq", Name: "Office"}}, Peers: []m.Peer{{ID: "laptop", SiteID: "hq"}, {ID: "crm", SiteID: "hq"}}, Edges: []m.GrantEdge{{From: "laptop", To: "crm", Service: "https", Revoked: p.revoked}}, DNS: []m.DNSRecord{{Name: "crm.example", Target: "crm"}}, Expiry: []m.ExpiryItem{{Name: "RelayGrant", Expires: p.expires}}, Quorum: q, Admission: a})
+	f := o.Freshness
+	if !p.quorum && f == m.Fresh {
+		f = m.Unknown
+	}
+	o.Value.Admission = m.Evidence{Freshness: f, Peer: true, DNS: true, Grant: !p.revoked, Capability: !p.revoked, Revoked: p.revoked, Authorized: p.clock.now.Before(p.expires)}.Explain()
+	if o.Value.Admission.Verdict == "Denied" {
+		o.Value.Admission.Reason = "RelayGrant expired."
+	}
+	return o
+}
+func (p *Provider) SetStale(v bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stale = v
+	p.emit("snapshot", "freshness changed")
 }
 func (p *Provider) Capabilities() m.Observation[m.SentinelCapabilities] {
 	p.mu.Lock()

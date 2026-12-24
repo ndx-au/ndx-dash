@@ -1,12 +1,28 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
 	"github.com/ndx-au/ndx-dash/internal/app"
+	"github.com/ndx-au/ndx-dash/internal/model"
+	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "inspect" {
+		if err := inspect(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "inspect:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	demo := flag.Bool("demo", false, "start isolated practice mode")
 	flag.Parse()
 	switch {
@@ -17,4 +33,53 @@ func main() {
 	default:
 		flag.Usage()
 	}
+}
+
+func inspect(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("inspect", flag.ContinueOnError)
+	b := fs.String("bundle", "", "public bundle-*.ndx")
+	p := fs.String("pin", "", "independent pin.json")
+	structured := fs.Bool("json", false, "emit JSON")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *b == "" || *p == "" || fs.NArg() != 0 {
+		return errors.New("expected --bundle and --pin")
+	}
+	bundle, err := filepath.Abs(*b)
+	if err != nil {
+		return err
+	}
+	pin, err := filepath.Abs(*p)
+	if err != nil {
+		return err
+	}
+	o, err := ndxip.InspectBundle(bundle, pin, time.Now())
+	if err != nil {
+		return err
+	}
+	freshness := "Fresh"
+	if o.Freshness == model.Stale {
+		freshness = "Stale"
+	}
+	if *structured {
+		return json.NewEncoder(out).Encode(struct {
+			ndxip.Observation
+			Source, Status, Signature string
+		}{o, "SourceOffline", freshness, "Verified"})
+	}
+	fmt.Fprintf(out, "SourceOffline · generation %d · age %s · Verified · %s\n", o.Value.Generation, o.SnapshotAge, freshness)
+	for _, p := range o.Value.Peers {
+		fmt.Fprintln(out, "Peer", p.ID, p.SiteID)
+	}
+	for _, s := range o.Value.Services {
+		fmt.Fprintln(out, "Service", s.Provider, s.Name, s.Port)
+	}
+	for _, e := range o.Value.Edges {
+		fmt.Fprintln(out, "Grant", e.From, "->", e.To, e.Service, "revoked", e.Revoked)
+	}
+	for _, w := range o.Value.Warnings {
+		fmt.Fprintln(out, "Warning", w)
+	}
+	return nil
 }

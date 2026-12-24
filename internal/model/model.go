@@ -76,17 +76,22 @@ type ExpiryItem struct {
 	Expires time.Time
 }
 type AdmissionExplain struct {
+	Verdict string
+	Checks  []AdmissionCheck
 	Allowed bool
 	Reason  string
 }
 type Topology struct {
-	Sites     []Site
-	Peers     []Peer
-	Edges     []GrantEdge
-	Quorum    QuorumStatus
-	DNS       []DNSRecord
-	Expiry    []ExpiryItem
-	Admission AdmissionExplain
+	Generation uint64
+	Services   []Service
+	Warnings   []string
+	Sites      []Site
+	Peers      []Peer
+	Edges      []GrantEdge
+	Quorum     QuorumStatus
+	DNS        []DNSRecord
+	Expiry     []ExpiryItem
+	Admission  AdmissionExplain
 }
 type SentinelIdentity struct{ ID, Product string }
 type SentinelCapabilities struct {
