@@ -47,6 +47,7 @@ const (
 )
 
 type Observation[T any] struct {
+	CompatMode     bool
 	Value          T
 	Provenance     Provenance
 	Freshness      Freshness
@@ -95,13 +96,18 @@ type Topology struct {
 }
 type SentinelIdentity struct{ ID, Product string }
 type SentinelCapabilities struct {
-	Identity SentinelIdentity
-	Features []string
+	DurableLedger   bool `json:"durable_ledger"`
+	DynamicTriggers bool `json:"dynamic_triggers"`
+	Operations      []string
+	Identity        SentinelIdentity
+	Features        []string
 }
 type KitSummary struct {
-	Name      string
-	Origins   []string
-	SecretRef string
+	Triggers, Stores []string
+	Revision         string
+	Name             string
+	Origins          []string
+	SecretRef        string `json:"secret_ref"`
 }
 type FlowSummary struct{ Kit, Name string }
 type ExecutionSummary struct {
@@ -113,8 +119,10 @@ type LogEntry struct {
 	Time                 time.Time
 }
 type LicenseStatus struct {
-	Status  string
-	Expires time.Time
+	Product, Edition, Tier string
+	Grace                  time.Time
+	Status                 string
+	Expires                time.Time
 }
 type ConsequenceClass string
 

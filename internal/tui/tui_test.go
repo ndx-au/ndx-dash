@@ -23,7 +23,7 @@ func TestLayout(t *testing.T) {
 			}
 			a.Update(size)
 			for i, text := range []string{"Verified Quorum", "laptop -> crm", "RelayGrant", "Pending C3", ":why laptop", "Glossary"} {
-				key(a, string("12345?"[i]))
+				key(a, string("12346?"[i]))
 				v := a.View()
 				if !strings.Contains(v, text) || strings.Contains(v, "\x1b") || lipgloss.Width(v) > size.Width || lipgloss.Height(v) != size.Height {
 					t.Fatal(v)
@@ -106,6 +106,29 @@ func TestPalette(t *testing.T) {
 		a.Update(tea.KeyMsg{Type: tea.KeyEnter})
 		if a.obs.Value.Admission.Verdict != c.want || !strings.Contains(a.View(), c.want) {
 			t.Fatal(a.View())
+		}
+	}
+}
+
+func TestSentinelView(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 140, Height: 40}} {
+		a, err := New(console.Practice(), Options{ASCII: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Update(size)
+		key(a, "5")
+		key(a, "nnn")
+		key(a, "H")
+		view := a.View()
+		for _, s := range []string{"DEMO", "NDX Sentinel", "Customer Sync", "crm-sync@3", "sn.secret.ref:demo-crm", "Read customer records", "Record completion", "Community / Demo"} {
+			if !strings.Contains(view, s) {
+				t.Fatal(s, view)
+			}
+		}
+		if strings.Contains(view, "\x1b") || lipgloss.Width(view) > size.Width || lipgloss.Height(view) != size.Height {
+			t.Fatal(view)
 		}
 	}
 }

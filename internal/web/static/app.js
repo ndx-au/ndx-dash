@@ -2,11 +2,12 @@ const $ = selector => document.querySelector(selector)
 const generation = Number(document.body.dataset.generation)
 const tutorial = $('#tutorial')
 const drawer = $('#drawer')
-let selected
+let selected, logController
 function layout() {
   $('#side').hidden = drawer.hidden && !tutorial.open
 }
 function navigate() {
+  logController?.abort()
   const section = [...document.querySelectorAll('section')].find(s => '#' + s.id === location.hash) || $('#welcome')
   for (const s of document.querySelectorAll('section')) s.hidden = s !== section
   for (const a of document.querySelectorAll('nav a')) {
@@ -76,6 +77,18 @@ if ($('form')) $('form').onsubmit = e => {
 }
 async function click(b) {
   const d = b.dataset
+  if (d.track) {
+    tutorial.open = true
+    sessionStorage.tutorial = 'open'
+    if (!$('#sn-overview')) return reload('source/switch',{source:'demo'},'sentinel')
+    location.hash = 'sentinel'
+    return
+  }
+  if (b.id === 'advance-run') {
+    await post('demo/action',{action:'execution'})
+    return supervise('executions')
+  }
+  if (d.read) return supervise(d.read)
   if (d.from) {
     selected = b
     const a = await post('why',d)
@@ -126,3 +139,84 @@ function subscribe() {
   }
 }
 subscribe()
+
+async function supervise(path) {
+  const panel = $('#sn-' + path)
+  const headers = {'X-CSRF-Token':document.body.dataset.token,'X-Generation':String(generation)}
+  async function read(route,signal) {
+    const response = await fetch('/api/sentinel/' + route,{headers,signal})
+    if (!response.ok) throw Error(await response.text())
+    return response
+  }
+  async function progress() {
+    const state = await (await fetch('/api/onboarding')).json()
+    if (state.Provenance.Generation !== generation) return location.reload()
+    for (const item of document.querySelectorAll('#sn-list li')) {
+      item.querySelector('strong').textContent = state.States[item.dataset.check] || ''
+    }
+    const p = state.SentinelProgress
+    $('#sn-progress').textContent = 'Demo ' + Object.keys(p.demo_completed || {}).length +
+      '/4 · Verified ' + Object.keys(p.real_verified || {}).length + '/4'
+  }
+  panel.textContent = 'Reading…'
+  $('#error').textContent = ''
+  let signal
+  if (path === 'executions') {
+    logController?.abort()
+    logController = new AbortController()
+    signal = logController.signal
+  }
+  try {
+    const result = await (await read(path,signal)).json()
+    const obs = result.Kit || result
+    if (obs.Provenance.Generation !== generation) return location.reload()
+    const v = obs.Value
+    const warning = obs.Verification === 0 ? 'Unverified · ' : ''
+    switch (path) {
+      case 'overview':
+        panel.textContent = warning + v.Identity.Product + ' · ' + (v.Operations || v.Features).join(', ') +
+          '\nDurable ledger ' + v.durable_ledger + ' · Dynamic triggers ' + v.dynamic_triggers
+        break
+      case 'kits':
+        panel.textContent = warning + v.Name + ' · ' + v.Revision + ' / ' + result.Flow.Value.Name +
+          (obs.CompatMode ? ' · Compatibility mode' : '') + '\nAllowed origins ' + (v.Origins || []).join(', ') + '\n' + v.secret_ref +
+          '\nTriggers ' + (v.Triggers || []).join(', ') + ' · Stores ' + (v.Stores || []).join(', ')
+        break
+      case 'license':
+        panel.textContent = warning + [v.Tier,v.Edition,v.Product,v.Status].filter(Boolean).join(' / ') +
+          ['Expires','Grace'].map(k => v[k].startsWith('0001') ? '' : '\n' + k + ' ' + v[k]).join('')
+        break
+      case 'executions': {
+        panel.textContent = warning + v.ID + ' · ' + v.Flow + ' · Durable ' + v.Durable + ' · ' + v.Status
+        const stream = await read('executions/' + encodeURIComponent(v.ID) + '/logs',signal)
+        const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader()
+        let pending = ''
+        const title = panel.textContent
+        const lines = []
+        await progress()
+        while (true) {
+          const {done,value} = await reader.read()
+          if (signal.aborted) return
+          if (done) {
+            if (!lines.length) throw Error('No logs available')
+            return
+          }
+          const parts = (pending + value).split('\n')
+          pending = parts.pop()
+          for (const part of parts) {
+            const line = JSON.parse(part)
+            if (line.Provenance.Generation !== generation) return location.reload()
+            lines.push(line.Value.Message)
+            if (lines.length > 100) lines.shift()
+          }
+          panel.textContent = [title,...lines].join('\n')
+        }
+      }
+    }
+    await progress()
+  } catch (error) {
+    if (signal?.aborted) return
+    panel.textContent = 'Read unavailable'
+    throw error
+  }
+}

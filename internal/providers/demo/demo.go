@@ -23,6 +23,7 @@ type Provider struct {
 	expires                                    time.Time
 	stale, quorum, revoked, companion, decided bool
 	stage                                      int
+	stageTimes                                 [len(stages)]time.Time
 	epoch                                      uint64
 	bus                                        *events.Bus
 }
@@ -54,6 +55,7 @@ func (p *Provider) Reset() {
 	p.stale = false
 	p.decided = false
 	p.stage = 0
+	p.stageTimes[0] = p.clock.Now()
 	p.companion = false
 	p.epoch++
 	p.emit("reset", "ready")
@@ -150,14 +152,14 @@ func (p *Provider) Capabilities() m.Observation[m.SentinelCapabilities] {
 	defer p.mu.Unlock()
 	product := "server"
 	if p.companion {
-		product = "snlite"
+		product = "companion"
 	}
-	return observe(p, m.SentinelCapabilities{Identity: m.SentinelIdentity{ID: p.source.InstanceID, Product: product}, Features: []string{"kits", "flows", "logs"}})
+	return observe(p, m.SentinelCapabilities{Identity: m.SentinelIdentity{ID: p.source.InstanceID, Product: product}, DurableLedger: true, DynamicTriggers: !p.companion, Operations: []string{"kits", "flows", "executions", "logs", "license"}, Features: []string{"kits", "flows", "logs"}})
 }
 func (p *Provider) Kit() m.Observation[m.KitSummary] {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return observe(p, m.KitSummary{Name: "Customer Sync", Origins: []string{"https://crm.example"}, SecretRef: "sn.secret.ref(\"crm\")"})
+	return observe(p, m.KitSummary{Triggers: []string{"manual"}, Stores: []string{"customers"}, Name: "Customer Sync", Revision: "crm-sync@3", Origins: []string{"https://crm.example.invalid"}, SecretRef: "sn.secret.ref:demo-crm"})
 }
 func (p *Provider) Flow() m.Observation[m.FlowSummary] {
 	p.mu.Lock()
@@ -165,12 +167,16 @@ func (p *Provider) Flow() m.Observation[m.FlowSummary] {
 	return observe(p, m.FlowSummary{Kit: "Customer Sync", Name: "sync"})
 }
 
-var stages = [...]string{"queued", "running", "completed"}
+var stages = [...]string{"Read customer records", "Validate customer details", "Synchronize CRM", "Record completion"}
 
 func (p *Provider) AdvanceExecution() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.stage = min(p.stage+1, len(stages)-1)
+	if p.stage == len(stages)-1 {
+		return
+	}
+	p.stage++
+	p.stageTimes[p.stage] = p.clock.Now()
 	p.emit("execution", stages[p.stage])
 }
 func (p *Provider) Execution() m.Observation[m.ExecutionSummary] {
@@ -182,11 +188,11 @@ func (p *Provider) Logs(ctx context.Context) <-chan m.Observation[m.LogEntry] {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	ch := make(chan m.Observation[m.LogEntry], p.stage+1)
-	for _, s := range stages[:p.stage+1] {
+	for i, s := range stages[:p.stage+1] {
 		if ctx.Err() != nil {
 			break
 		}
-		ch <- observe(p, m.LogEntry{ExecutionID: "run-1", Message: s, Time: p.clock.Now()})
+		ch <- observe(p, m.LogEntry{ExecutionID: "run-1", Message: s, Time: p.stageTimes[i]})
 	}
 	close(ch)
 	return ch
@@ -194,7 +200,7 @@ func (p *Provider) Logs(ctx context.Context) <-chan m.Observation[m.LogEntry] {
 func (p *Provider) License() m.Observation[m.LicenseStatus] {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return observe(p, m.LicenseStatus{Status: "active", Expires: p.clock.Now().AddDate(1, 0, 0)})
+	return observe(p, m.LicenseStatus{Status: "active", Tier: "Community", Edition: "Demo", Product: map[bool]string{true: "companion", false: "server"}[p.companion], Expires: p.clock.Now().AddDate(1, 0, 0)})
 }
 func (p *Provider) request() m.ApprovalRequest {
 	return m.ApprovalRequest{ID: "review-" + strconv.FormatUint(p.epoch, 10), Intent: "sync CRM contacts", Issuer: "Hermes", Class: m.C3, Pending: !p.decided}

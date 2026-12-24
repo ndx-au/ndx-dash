@@ -19,6 +19,7 @@ import (
 	"github.com/ndx-au/ndx-dash/internal/auth"
 	"github.com/ndx-au/ndx-dash/internal/preferences"
 	"github.com/ndx-au/ndx-dash/internal/privatefile"
+	"github.com/ndx-au/ndx-dash/internal/providers/sentinel"
 )
 
 //go:embed static/* index.html
@@ -28,6 +29,7 @@ var page = template.Must(template.ParseFS(assets, "index.html"))
 const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 type config struct {
+	targetClient                                         *sentinel.Client
 	listen, socket, cert, key, token, bundle, pin, prefs string
 	demo                                                 bool
 }
@@ -35,6 +37,7 @@ type config struct {
 func Run(args []string) error {
 	var c config
 	f := flag.NewFlagSet("web", flag.ContinueOnError)
+	profile := f.String("sentinel-profile", "", "absolute private NDX Sentinel JSON profile")
 	f.BoolVar(&c.demo, "demo", false, "isolated synthetic dashboard")
 	f.StringVar(&c.listen, "listen", "127.0.0.1:8787", "TCP address")
 	f.StringVar(&c.socket, "unix", "", "absolute private socket path (Host localhost)")
@@ -49,6 +52,16 @@ func Run(args []string) error {
 	}
 	if f.NArg() != 0 || (c.bundle == "") != (c.pin == "") || c.demo && c.bundle != "" {
 		return errors.New("supply --bundle and --pin together outside --demo")
+	}
+	if *profile != "" {
+		if c.demo || c.bundle != "" {
+			return errors.New("select a single source")
+		}
+		client, err := sentinel.Load(*profile)
+		if err != nil {
+			return err
+		}
+		c.targetClient = client
 	}
 	if c.prefs == "" {
 		dir, err := os.UserConfigDir()

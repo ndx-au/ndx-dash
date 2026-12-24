@@ -24,6 +24,9 @@ type request struct {
 	Generation   uint64
 }
 type dashboard struct {
+	Sentinel         bool
+	SentinelSteps    [4]string
+	SentinelProgress preferences.Progress
 	console.Report
 	Topology                m.Topology
 	CSRF                    string
@@ -38,11 +41,17 @@ type dashboard struct {
 }
 
 func (a *session) view(o ndxip.Observation, v preferences.Settings) dashboard {
-	d := dashboard{Report: console.Status(o), Topology: o.Value, CSRF: a.csrf, Demo: a.source.Demo != nil, Connected: a.source.Demo != nil || a.source.Bundle != "", Steps: onboarding.Steps("mesh"), States: a.states, Progress: v.Tutorials["mesh"]}
+	d := dashboard{
+		Report: console.Status(o), Topology: o.Value, CSRF: a.csrf,
+		Demo: a.source.Demo != nil, Connected: a.source.Demo != nil || a.source.Bundle != "",
+		Steps: onboarding.Steps("mesh"), States: a.states, Progress: v.Tutorials["mesh"],
+		Sentinel:      a.source.Demo != nil || a.target.SourceKind == m.SourceLive,
+		SentinelSteps: onboarding.Steps("sentinel"), SentinelProgress: v.Tutorials["sentinel"],
+	}
 	if batch, err := a.bus.Replay(a.target, 0); err == nil && len(batch) > 0 {
 		d.Cursor = batch[len(batch)-1].ID
 	}
-	if !d.Connected {
+	if !d.Connected && !d.Sentinel {
 		d.Source = "No target"
 	}
 	if d.Demo {
@@ -59,7 +68,7 @@ func (a *session) view(o ndxip.Observation, v preferences.Settings) dashboard {
 	if v.HintsEnabled {
 		d.Hints = map[string]hints.Hint{}
 		for _, h := range hints.Catalog() {
-			if strings.HasPrefix(h.ID, "mesh.") {
+			if strings.HasPrefix(h.ID, "sentinel.") || strings.HasPrefix(h.ID, "mesh.") {
 				d.Hints[h.ID] = h
 			}
 		}
@@ -101,6 +110,10 @@ func (a *session) action(action string) error {
 		return errors.New("Start Demo Mode first")
 	}
 	switch action {
+	case "execution":
+		p.AdvanceExecution()
+	case "companion", "server":
+		p.Companion(action == "companion")
 	case "reset":
 		p.Reset()
 	case "advance":
@@ -136,6 +149,10 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	send := func(v any) { json.NewEncoder(w).Encode(v) }
+	if r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/sentinel/") {
+		s.supervise(w, r, a)
+		return
+	}
 	if route == "POST /api/inspect" {
 		o, err := s.inspect(r, a)
 		if err != nil {

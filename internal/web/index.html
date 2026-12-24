@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/app.css"><script defer src="/static/app.js"></script></head>
 <body data-cursor="{{.Cursor}}" data-token="{{.CSRF}}" data-generation="{{.Provenance.Generation}}">
 <header><b>◈ NDX Dash</b><strong class="badge">{{.Source}}</strong>
-<nav><a href="#welcome">Welcome</a><a href="#overview">Overview</a><a href="#topology">Topology</a><a href="#dns">DNS &amp; Expiry</a><a href="#inspect">Bundle Inspector</a></nav>
+<nav><a href="#welcome">Welcome</a><a href="#overview">Overview</a><a href="#topology">Topology</a><a href="#dns">DNS &amp; Expiry</a><a href="#sentinel">NDX Sentinel</a><a href="#inspect">Bundle Inspector</a></nav>
 <button id="hints">Hints [{{if .Hints}}ON{{else}}OFF{{end}}]</button><button id="help">Help → Tutorials</button></header>
 <div id="error" role="alert"></div>
 <main>
@@ -22,7 +22,7 @@
 <div class="layout"><article>
 <section id="welcome"><h1>Welcome to NDX Dash</h1><p>Explore your mesh and see who can reach a service.</p>
 <div class="cards"><div><small>TRACK 01</small><h2>Sovereign Mesh</h2><p>Trace a grant from discovery to revocation.</p><button class="primary" id="start">Start Track 1</button></div>
-<div><small>TRACK 02</small><h2>NDX Sentinel</h2>Coming soon</div><div><small>TRACK 03</small><h2>Yin-Yang Fleet</h2>Coming soon</div></div>
+<div><small>TRACK 02</small><h2>NDX Sentinel Server Management</h2><p>Follow a durable run from kit to log.</p><button data-track="sentinel">Start Track 2</button></div><div><small>TRACK 03</small><h2>Yin-Yang Fleet</h2>Coming soon</div></div>
 <div class="tools"><button data-source="demo">Try Demo Mode</button><button data-source="real">Connect my infrastructure</button><a href="#overview">Skip for now</a></div></section>
 <section hidden id="overview"><h1>Mesh overview</h1>
 {{if .Connected}}<div class="cards">
@@ -34,7 +34,7 @@
 <h2>Source provenance</h2><p>{{.Source}} · {{.Provenance.ProfileID}} / {{.Provenance.InstanceID}} · Session generation {{.Provenance.Generation}}</p>
 <button data-step="source">Inspect provenance</button>
 <h2>Raft status history</h2><ol>{{range .Timeline}}<li>{{.}}</li>{{end}}</ol>
-{{else}}<p>No target connected. Start with --bundle and --pin or inspect a public upload.</p><button data-source="demo">Try Demo Mode</button>{{end}}</section>
+{{else}}<p>No mesh target connected. Start with --bundle and --pin or inspect a public upload.</p><button data-source="demo">Try Demo Mode</button>{{end}}</section>
 <section hidden id="topology"><h1>Mesh topology &amp; edge grants</h1>
 {{template "hint" (index .Hints "mesh.why")}}
 <div class="panel"><h2>Directional peer graph</h2>
@@ -55,6 +55,19 @@
 {{range $i,$e:=.Expiry}}<tr><td>{{$e.Name}}</td><td>{{index $.Countdown $i}}</td></tr>{{end}}</table>
 {{template "hint" (index .Hints "mesh.relay")}}
 {{if and .Connected (not .Demo)}}<button data-step="expiry">Review expiry</button>{{end}}</section>
+<section hidden id="sentinel"><h1>NDX Sentinel</h1>
+{{if .Sentinel}}
+<p>{{.Provenance.ProfileID}} · {{.Provenance.InstanceID}} · Read-only supervision</p>
+{{if .Demo}}<div class="tools"><button data-action="server">Server</button><button data-action="companion">Local Companion</button></div>{{else}}<p class="warning">Only verified responses count toward live progress. Companion requires local access.</p>{{end}}
+<div class="panel"><button data-read="overview">Inspect capabilities</button><pre id="sn-overview"></pre>
+<button data-read="kits">Open kit &amp; flow</button><pre id="sn-kits"></pre>
+{{template "hint" (index .Hints "sentinel.secret")}}
+<button data-read="executions">Follow execution &amp; logs</button>
+{{if .Demo}}<button id="advance-run">Advance demo step</button>{{end}}
+<pre id="sn-executions" aria-live="polite"></pre>
+{{template "hint" (index .Hints "sentinel.durable")}}
+<button data-read="license">Inspect license status</button><pre id="sn-license"></pre></div>
+{{else}}<p>Choose a private profile with --sentinel-profile or try the offline tutorial.</p><button data-track="sentinel">Try Demo Mode</button>{{end}}</section>
 <section hidden id="inspect"><h1>Bundle Inspector</h1>
 {{template "hint" (index .Hints "mesh.mode0")}}
 {{if .Demo}}Leave Demo Mode to inspect public files.{{else}}
@@ -66,7 +79,11 @@
 </article>
 <aside hidden id="side">
 <div class="panel" hidden id="drawer" tabindex="-1"><button id="close">Close</button><h2 id="direction"></h2><div id="verdict"></div></div>
-<details class="panel" id="tutorial"><summary>Sovereign Mesh tutorial</summary>
+<details class="panel" id="tutorial"><summary>Guided tutorials</summary>
+<button data-track="sentinel">Track 2 · NDX Sentinel Server Management</button>
+<ol id="sn-list">{{range .SentinelSteps}}<li data-check="{{.}}"><a href="#sentinel">{{if eq . "capabilities"}}Inspect server capabilities{{else if eq . "kit"}}Open Customer Sync and its flow{{else if eq . "execution"}}Follow the run and read its logs{{else}}Inspect license status{{end}}</a> <strong>{{index $.States .}}</strong></li>{{end}}</ol>
+<div id="sn-progress">Demo {{len .SentinelProgress.DemoCompleted}}/4 · Verified {{len .SentinelProgress.RealVerified}}/4</div>
+<h3>Sovereign Mesh tutorial</h3>
 <ol>{{range .Steps}}<li data-check="{{.}}">{{if eq . "source"}}<a href="#overview">Inspect provenance</a>{{else if eq . "grant"}}<a href="#topology">Select a directional grant</a>{{else if eq . "why"}}Run :why on the edge{{else if $.Demo}}Revoke laptop → crm and check DNS{{else}}<a href="#dns">Review expiry</a>{{end}} <strong>{{if eq (index $.States .) "completed"}}✓ Completed{{else}}{{index $.States .}}{{end}}</strong></li>{{end}}</ol>
 <p>Practised in demo · {{len .Progress.DemoCompleted}}/4</p><p>Verified on real target · {{len .Progress.RealVerified}}/4</p>
 <a href="#welcome">All tutorials</a></details>

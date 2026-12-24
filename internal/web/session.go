@@ -46,6 +46,8 @@ func (s *server) switchTo(a *session, practice bool) error {
 		p = src.Demo.Source()
 	case s.demo:
 		return errors.New("--demo is isolated. Restart without --demo to use a real target.")
+	case s.targetClient != nil:
+		p = s.targetClient.Source()
 	case s.bundle != "":
 		src = console.Source{Bundle: s.bundle, Pin: s.pin}
 		o, err := src.Read(nil)

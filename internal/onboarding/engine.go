@@ -51,6 +51,7 @@ type Engine struct {
 	target  m.Provenance
 	states  map[string]State
 	pending m.ApprovalRequest
+	flow    string
 }
 
 func New(p m.Provenance) *Engine { return &Engine{target: p, states: map[string]State{}} }
@@ -115,17 +116,21 @@ func (e *Engine) matches(step string, v Evidence) bool {
 	case "capabilities", "companion":
 		product := "server"
 		if step == "companion" {
-			product = "snlite"
+			product = "companion"
 		}
 		return v.Capabilities != nil && v.Capabilities.Identity.Product == product && len(v.Capabilities.Features) > 0
 	case "kit":
-		return v.Kit != nil && v.Flow != nil && v.Kit.Name == "Customer Sync" && v.Flow.Kit == v.Kit.Name && v.Flow.Name != ""
+		if v.Kit == nil || v.Flow == nil || v.Kit.Name != "Customer Sync" || v.Flow.Kit != v.Kit.Name || v.Flow.Name == "" || v.Kit.Revision == "" || len(v.Kit.Origins) == 0 || !strings.HasPrefix(v.Kit.Origins[0], "https://") || !strings.HasPrefix(v.Kit.SecretRef, "sn.secret.ref:") {
+			return false
+		}
+		e.flow = v.Flow.Name
+		return true
 	case "execution":
-		return v.Execution != nil && v.Execution.Durable && v.Log != nil && v.Log.ExecutionID == v.Execution.ID && v.Log.Message != ""
+		return v.Execution != nil && v.Execution.Flow == e.flow && v.Execution.Durable && v.Log != nil && v.Log.ExecutionID == v.Execution.ID && v.Log.Message != ""
 	case "license":
 		return v.License != nil && v.License.Status != ""
 	case "origins":
-		return v.Kit != nil && len(v.Kit.Origins) > 0 && strings.HasPrefix(v.Kit.Origins[0], "https://") && strings.HasPrefix(v.Kit.SecretRef, "sn.secret.ref(")
+		return v.Kit != nil && len(v.Kit.Origins) > 0 && strings.HasPrefix(v.Kit.Origins[0], "https://") && strings.HasPrefix(v.Kit.SecretRef, "sn.secret.ref:")
 	case "review":
 		if v.Request != nil && v.Request.Pending && v.Request.Class == m.C3 && v.Request.Issuer == "Hermes" && v.Request.ID != "" && v.Request.Intent != "" {
 			e.pending = *v.Request

@@ -16,13 +16,18 @@ import (
 	m "github.com/ndx-au/ndx-dash/internal/model"
 	"github.com/ndx-au/ndx-dash/internal/preferences"
 	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
+	"github.com/ndx-au/ndx-dash/internal/providers/sentinel"
 )
 
 type Options struct {
+	Profile        string
 	ASCII, NoColor bool
 	Prefs          string
 }
 type Model struct {
+	live                               *sentinel.Client
+	supervision                        string
+	loading                            bool
 	source                             console.Source
 	options                            Options
 	store                              preferences.Store
@@ -45,13 +50,28 @@ func New(s console.Source, opt Options) (*Model, error) {
 			return nil, err
 		}
 	}
-	a.obs, err = s.Read(nil)
+	if opt.Profile != "" {
+		if s.Demo != nil || s.Bundle != "" {
+			return nil, fmt.Errorf("select a single source")
+		}
+		a.live, err = sentinel.Load(opt.Profile)
+		if err != nil {
+			return nil, err
+		}
+		a.obs = m.Observe(a.live.Source(), time.Now(), m.Topology{})
+		a.page = 4
+	} else {
+		a.obs, err = s.Read(nil)
+	}
 	return a, err
 }
 
 type tick time.Time
 
 func (a *Model) Init() tea.Cmd {
+	if a.live != nil {
+		return a.loadRun()
+	}
 	if a.source.Demo != nil {
 		return nil
 	}
@@ -59,6 +79,9 @@ func (a *Model) Init() tea.Cmd {
 }
 
 func (a *Model) refresh() {
+	if a.live != nil {
+		return
+	}
 	o, err := a.source.Read(a.query)
 	if err != nil {
 		a.notice = "Refresh failed: " + err.Error()
@@ -96,7 +119,7 @@ func (a *Model) edit(k tea.KeyMsg) {
 		}
 		a.query = &q
 		a.editing = false
-		a.page = 4
+		a.page = 5
 		a.offset = 0
 		a.refresh()
 	}
@@ -104,6 +127,14 @@ func (a *Model) edit(k tea.KeyMsg) {
 
 func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch k := msg.(type) {
+	case runView:
+		a.supervision = string(k)
+		a.loading = false
+		return a, tea.Tick(2*time.Second, func(time.Time) tea.Msg { return pollRun{} })
+	case pollRun:
+		if a.page == 4 {
+			return a, a.loadRun()
+		}
 	case tick:
 		// A static archive cannot renew itself. Reverify at expiry or on explicit refresh.
 		now := time.Time(k)
@@ -155,19 +186,26 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					a.notice = "Could not save preferences"
 				}
 			}
-		case "1", "2", "3", "4", "5", "tab":
+		case "1", "2", "3", "4", "5", "6", "tab":
 			a.help = false
 			a.offset = 0
 			if key == "tab" {
-				a.page = (a.page + 1) % 5
+				a.page = (a.page + 1) % 6
 			} else {
 				a.page = int(key[0] - '1')
+			}
+			if a.page == 4 && a.live != nil {
+				return a, a.loadRun()
+			}
+		case "n":
+			if a.page == 4 && d != nil {
+				d.AdvanceExecution()
 			}
 		case "w", ":":
 			a.help = false
 			a.editing = true
 			a.offset = 0
-			a.page = 4
+			a.page = 5
 			a.input = ""
 			if key == "w" {
 				a.input = "why "
@@ -183,6 +221,9 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.offset = min(max(0, a.offset+delta), len(a.content()))
 			}
 		case "r":
+			if a.live != nil {
+				return a, a.loadRun()
+			}
 			a.refresh()
 		case "v", "s", "t", "x":
 			if d != nil {
@@ -205,7 +246,18 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a *Model) content() string {
 	o := a.obs
+	if a.live != nil && a.page != 4 && a.page != 5 {
+		return "No mesh source selected"
+	}
 	switch a.page {
+	case 4:
+		if a.source.Demo != nil {
+			return string(renderRun(a.source.Demo)) + "\nn advance demo step"
+		}
+		if a.live == nil {
+			return "Select Demo Mode or --sentinel-profile"
+		}
+		return a.supervision
 	case 0:
 		return console.Overview(o) + "\n\n" + console.Radar(o)
 	case 1:
@@ -261,20 +313,20 @@ func (a *Model) View() string {
 	if revoked {
 		badge += "  ! Revoked"
 	}
-	nav := []string{"1 Overview", "2 Peers & Topology", "3 DNS & Expiry", "4 Approvals", "5 :why"}
+	nav := []string{"1 Overview", "2 Peers", "3 DNS & Expiry", "4 Approvals", "5 NDX Sentinel", "6 :why"}
 	nav[a.page] = "[" + nav[a.page] + "]"
 	header := []string{"NDX Dash   " + badge, strings.Join(nav, "   ")}
 	if a.notice != "" {
 		header = append(header, a.notice)
 	}
 	footer := []string{"Tab views   w :why   H hints   ? help   r refresh   up/down scroll   q quit"}
-	h := console.Hint([]string{"mesh.quorum", "mesh.why", "mesh.relay", "approval.c3", "mesh.why"}[a.page], o.Value.Admission)
+	h := console.Hint([]string{"mesh.quorum", "mesh.why", "mesh.relay", "approval.c3", "sentinel.durable", "mesh.why"}[a.page], o.Value.Admission)
 	content := a.content()
 	pane := ""
 	width := a.width
 	if a.help {
 		topic := hints.Catalog()[a.topic]
-		content = "Glossary   up/down browse   ? close\n" + topic.Title + "\n" + console.Learn(topic) + "\n\n1-4 views   5 / w / :why explain   H hints   ? help   r refresh   q quit"
+		content = "Glossary   up/down browse   ? close\n" + topic.Title + "\n" + console.Learn(topic) + "\n\n1-5 views   6 / w / :why explain   H hints   ? help   r refresh   q quit"
 		if a.source.Demo != nil {
 			content += "\nv revoke/restore   s stale/fresh   t advance clock   x reset"
 		}

@@ -42,6 +42,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		fs.BoolVar(&follow, "follow", false, "follow through end of stream")
 		fs.IntVar(&count, "count", 0, "maximum events")
 	case "tui":
+		fs.StringVar(&opt.Profile, "sentinel-profile", "", "absolute private NDX Sentinel JSON profile")
 		fs.BoolVar(&opt.ASCII, "ascii", false, "ASCII only")
 		fs.BoolVar(&opt.NoColor, "no-color", false, "disable styling")
 		fs.StringVar(&opt.Prefs, "prefs", "", "private preferences directory")
@@ -64,7 +65,11 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 	}
-	if *demo || cmd == "tui" && s.Bundle == "" && s.Pin == "" {
+	if opt.Profile != "" {
+		if *demo || s.Bundle != "" || s.Pin != "" {
+			return errors.New("select a single source")
+		}
+	} else if *demo || cmd == "tui" && s.Bundle == "" && s.Pin == "" {
 		if s.Bundle != "" || s.Pin != "" {
 			return errors.New("demo cannot use bundle or pin")
 		}
