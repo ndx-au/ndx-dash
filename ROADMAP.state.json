@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndx-dash",
-  "reconciled_at": "2026-12-24T08:09:54Z",
+  "reconciled_at": "2026-12-24T08:24:28Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "73e5b471cdeac49ce79e6172078161fc86511f13bdc71125f9866d1dde67196c",
+  "roadmap_sha256": "4463785c72a4e43ca3c5f483b7af79cbedf9a04bf3080e728f8a250757524da4",
   "phases": {
     "P00": {
       "milestone": "M0",
@@ -289,7 +289,7 @@
     },
     "P04": {
       "milestone": "M3",
-      "status": "in_progress",
+      "status": "complete",
       "required_slices": [
         "P04-S01",
         "P04-S02",
@@ -304,9 +304,9 @@
           "dependencies": [
             "P03"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:53:23Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T08:24:20Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/17"
           ]
@@ -319,9 +319,9 @@
           "dependencies": [
             "P04-S01"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:53:25Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T08:24:23Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/18"
           ]
@@ -335,9 +335,9 @@
             "P04-S01",
             "P04-S02"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:53:27Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T08:24:26Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/19"
           ]
@@ -347,9 +347,60 @@
     },
     "P05": {
       "milestone": "M3",
-      "status": "unplanned",
-      "required_slices": [],
-      "slices": [],
+      "status": "in_progress",
+      "required_slices": [
+        "P05-S01",
+        "P05-S02",
+        "P05-S03"
+      ],
+      "slices": [
+        {
+          "id": "P05-S01",
+          "issue_number": 20,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/20",
+          "title": "[P05-S01] Hermes out-of-band review provider and single-use intent-bound C3 decision contract",
+          "dependencies": [
+            "P04"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:54:06Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/20"
+          ]
+        },
+        {
+          "id": "P05-S02",
+          "issue_number": 21,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/21",
+          "title": "[P05-S02] Unified Web + TUI Human C3 Approval Inbox and Guided Onboarding Track 3 (Yin-Yang Fleet)",
+          "dependencies": [
+            "P05-S01"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:54:08Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/21"
+          ]
+        },
+        {
+          "id": "P05-S03",
+          "issue_number": 22,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/22",
+          "title": "[P05-S03] Independent P05 verification gate, live snlitedev integration, tri-OS checks, and M3 docs + wiki",
+          "dependencies": [
+            "P05-S01",
+            "P05-S02"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:54:09Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/22"
+          ]
+        }
+      ],
       "anomalies": []
     },
     "P06": {

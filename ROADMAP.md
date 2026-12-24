@@ -124,7 +124,10 @@
 - **Known-bad controls** —
   1. Replay a previously decided approval token, submit an expired request, tamper with the intent digest, attempt cross-source (demo->real) replay, or submit against the wrong profile — confirm every case is rejected.
   2. Verify that approving a C3 request (both simulated and real) does not trigger automatic dispatch from `ndx-dash`.
-- **Workslice mappings** — Roadmap-level until `P05` phase entry.
+- **Workslice mappings** —
+  - `P05-S01` -> [#20](https://github.com/ndx-au/ndx-dash/issues/20) (Hermes out-of-band review provider and single-use intent-bound C3 decision contract; deps: `P04`)
+  - `P05-S02` -> [#21](https://github.com/ndx-au/ndx-dash/issues/21) (Unified Web + TUI Human C3 Approval Inbox and Guided Onboarding Track 3 Yin-Yang Fleet; deps: `P05-S01`)
+  - `P05-S03` -> [#22](https://github.com/ndx-au/ndx-dash/issues/22) (Independent P05 verification gate, live `snlitedev` integration, tri-OS checks, and M3 docs + wiki + screenshots; deps: `P05-S01`, `P05-S02`)
 
 ### P06 — High-Assurance `ndx-ip` Admin Publication and Multi-Cluster Operations
 
