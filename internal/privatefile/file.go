@@ -114,3 +114,26 @@ func (d Dir) Write(name string, data []byte) error {
 	}
 	return d.Sync()
 }
+func (d Dir) Append(name string, data []byte) error {
+	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
+		return os.ErrInvalid
+	}
+	fd := int(d.Fd())
+	n, err := unix.Openat(fd, name, unix.O_WRONLY|unix.O_APPEND|unix.O_CREAT|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0600)
+	if err != nil {
+		return err
+	}
+	f, err := checked(n, name, 0600)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err != nil {
+		return err
+	} else if closeErr != nil {
+		return closeErr
+	}
+	return d.Sync()
+}

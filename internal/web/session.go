@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ndx-au/ndx-dash/internal/app"
 	"github.com/ndx-au/ndx-dash/internal/auth"
 	"github.com/ndx-au/ndx-dash/internal/console"
 	"github.com/ndx-au/ndx-dash/internal/events"
@@ -19,25 +20,94 @@ import (
 )
 
 type session struct {
-	reviewed map[string]m.ApprovalRequest
-	last     m.ApprovalDecision
-	mu       sync.Mutex
-	used     time.Time
-	csrf     string
-	bus      *events.Bus
-	changed  chan struct{}
-	source   console.Source
-	target   m.Provenance
-	original m.Provenance
-	engine   *onboarding.Engine
-	states   map[string]onboarding.State
-	timeline []string
+	reviewed      map[string]m.ApprovalRequest
+	last          m.ApprovalDecision
+	mu            sync.Mutex
+	used          time.Time
+	csrf          string
+	bus           *events.Bus
+	clusters      *app.ClusterRegistry
+	activeCluster string
+	changed       chan struct{}
+	source        console.Source
+	target        m.Provenance
+	original      m.Provenance
+	engine        *onboarding.Engine
+	states        map[string]onboarding.State
+	timeline      []string
 }
 
 func (s *server) start() (*session, error) {
 	a := &session{csrf: auth.Token(), bus: events.New(64)}
+	if len(s.clusters) > 0 && !s.demo {
+		reg, err := app.NewClusterRegistry(a.bus, s.clusters...)
+		if err != nil {
+			return nil, err
+		}
+		a.clusters = reg
+		return a, s.switchCluster(a, s.clusters[0].ID)
+	}
 	return a, s.switchTo(a, s.demo)
 }
+
+func (s *server) switchCluster(a *session, clusterID string) error {
+	if s.demo {
+		return errors.New("--demo is isolated. Restart without --demo to switch clusters.")
+	}
+	if a.clusters == nil {
+		return app.ErrClusterNotFound
+	}
+	var target app.Cluster
+	found := false
+	for _, c := range a.clusters.List() {
+		if c.ID == clusterID {
+			target = c
+			found = true
+			break
+		}
+	}
+	if !found {
+		return app.ErrClusterNotFound
+	}
+	var src console.Source
+	var original m.Provenance
+	if target.BundlePath != "" && target.PinPath != "" {
+		src = console.Source{Bundle: target.BundlePath, Pin: target.PinPath}
+		o, err := src.Read(nil)
+		if err != nil {
+			return errors.New("Supply a valid public bundle-*.ndx and independent pin.json. Never use state.json or private keys.")
+		}
+		original = o.Provenance
+	} else {
+		original = target.Provenance
+	}
+	a.clusters.SyncGeneration(a.target.Generation)
+	c, p, err := a.clusters.Switch(clusterID)
+	if err != nil {
+		return err
+	}
+	if a.changed != nil {
+		close(a.changed)
+	}
+	a.changed = make(chan struct{})
+	a.source, a.target, a.original = src, p, original
+	a.activeCluster = c.ID
+	a.engine = onboarding.New(p)
+	a.states = map[string]onboarding.State{}
+	a.timeline = nil
+	a.reviewed = nil
+	a.last = m.ApprovalDecision{}
+	if s.history != nil && p.SourceKind != m.SourceDemo {
+		_ = s.history.Append(events.Event{
+			Topic:      "cluster",
+			Payload:    c.ID,
+			Provenance: p,
+			Timestamp:  time.Now().UTC(),
+		})
+	}
+	return nil
+}
+
 func (s *server) switchTo(a *session, practice bool) error {
 	var src console.Source
 	var p m.Provenance
@@ -49,6 +119,12 @@ func (s *server) switchTo(a *session, practice bool) error {
 		p = src.Demo.Source()
 	case s.demo:
 		return errors.New("--demo is isolated. Restart without --demo to use a real target.")
+	case a.clusters != nil && len(s.clusters) > 0:
+		id := a.activeCluster
+		if id == "" {
+			id = s.clusters[0].ID
+		}
+		return s.switchCluster(a, id)
 	case s.review != nil:
 		client := s.review.WithGeneration(generation)
 		src.Reviewer = client
@@ -70,6 +146,12 @@ func (s *server) switchTo(a *session, practice bool) error {
 	if err := a.bus.SwitchSource(p); err != nil {
 		return err
 	}
+	if a.clusters != nil {
+		a.clusters.SyncGeneration(p.Generation)
+		if practice {
+			a.activeCluster = ""
+		}
+	}
 	if a.changed != nil {
 		close(a.changed)
 	}
@@ -80,7 +162,11 @@ func (s *server) switchTo(a *session, practice bool) error {
 	a.timeline = nil
 	a.reviewed = nil
 	a.last = m.ApprovalDecision{}
-	return a.bus.Publish(events.Event{Topic: "source", Payload: "changed", Provenance: p, Timestamp: time.Now()})
+	ev := events.Event{Topic: "source", Payload: "changed", Provenance: p, Timestamp: time.Now()}
+	if s.history != nil && p.SourceKind != m.SourceDemo {
+		_ = s.history.Append(ev)
+	}
+	return a.bus.Publish(ev)
 }
 
 func (a *session) read(q *m.Query) (ndxip.Observation, error) {

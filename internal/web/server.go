@@ -17,7 +17,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ndx-au/ndx-dash/internal/app"
 	"github.com/ndx-au/ndx-dash/internal/auth"
+	"github.com/ndx-au/ndx-dash/internal/events"
 	"github.com/ndx-au/ndx-dash/internal/preferences"
 	"github.com/ndx-au/ndx-dash/internal/privatefile"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel"
@@ -30,10 +32,11 @@ var page = template.Must(template.ParseFS(assets, "index.html"))
 const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 type config struct {
-	review                                               *hermes.Client
-	targetClient                                         *sentinel.Client
-	listen, socket, cert, key, token, bundle, pin, prefs string
-	demo                                                 bool
+	review                                                         *hermes.Client
+	targetClient                                                   *sentinel.Client
+	clusters                                                       []app.Cluster
+	listen, socket, cert, key, token, bundle, pin, prefs, eventLog string
+	demo                                                           bool
 }
 
 func Run(args []string) error {
@@ -41,6 +44,7 @@ func Run(args []string) error {
 	f := flag.NewFlagSet("web", flag.ContinueOnError)
 	hp := f.String("hermes-profile", "", "absolute private Hermes review JSON profile")
 	profile := f.String("sentinel-profile", "", "absolute private NDX Sentinel JSON profile")
+	clustersFile := f.String("clusters", "", "optional absolute private JSON cluster list")
 	f.BoolVar(&c.demo, "demo", false, "isolated synthetic dashboard")
 	f.StringVar(&c.listen, "listen", "127.0.0.1:8787", "TCP address")
 	f.StringVar(&c.socket, "unix", "", "absolute private socket path (Host localhost)")
@@ -50,11 +54,25 @@ func Run(args []string) error {
 	f.StringVar(&c.bundle, "bundle", "", "public bundle-*.ndx")
 	f.StringVar(&c.pin, "pin", "", "independent pin.json")
 	f.StringVar(&c.prefs, "prefs", "", "private preferences directory")
+	f.StringVar(&c.eventLog, "event-log", "", "optional absolute private JSONL event history path")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() != 0 || (c.bundle == "") != (c.pin == "") || c.demo && c.bundle != "" {
 		return errors.New("supply --bundle and --pin together outside --demo")
+	}
+	if c.eventLog != "" && c.demo {
+		return errors.New("--event-log is forbidden in --demo mode")
+	}
+	if *clustersFile != "" {
+		if c.demo || c.bundle != "" || *hp != "" || *profile != "" {
+			return errors.New("select a single source")
+		}
+		list, err := app.LoadClustersFile(*clustersFile)
+		if err != nil {
+			return err
+		}
+		c.clusters = list
 	}
 	if *hp != "" {
 		if c.demo || c.bundle != "" || *profile != "" || c.token == "" {
@@ -76,6 +94,14 @@ func Run(args []string) error {
 		}
 		c.targetClient = client
 	}
+	var history *events.HistoryStore
+	if c.eventLog != "" {
+		var err error
+		history, err = events.OpenHistory(c.eventLog)
+		if err != nil {
+			return err
+		}
+	}
 	if c.prefs == "" {
 		dir, err := os.UserConfigDir()
 		if err != nil {
@@ -94,7 +120,7 @@ func Run(args []string) error {
 	} else if l.Addr().(*net.TCPAddr).IP.IsUnspecified() {
 		host = ""
 	}
-	s := &server{config: c, host: host, store: preferences.Store{Path: c.prefs, Principal: "local"}, sessions: make(map[string]*session)}
+	s := &server{config: c, host: host, store: preferences.Store{Path: c.prefs, Principal: "local"}, history: history, sessions: make(map[string]*session)}
 	if _, err = s.store.Load(); err != nil {
 		return err
 	}
@@ -151,6 +177,7 @@ type server struct {
 	config
 	host        string
 	store       preferences.Store
+	history     *events.HistoryStore
 	mu, prefsMu sync.Mutex
 	sessions    map[string]*session
 }

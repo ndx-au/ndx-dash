@@ -11,7 +11,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/ndx-au/ndx-dash/internal/app"
 	"github.com/ndx-au/ndx-dash/internal/console"
+	"github.com/ndx-au/ndx-dash/internal/events"
 	"github.com/ndx-au/ndx-dash/internal/hints"
 	m "github.com/ndx-au/ndx-dash/internal/model"
 	"github.com/ndx-au/ndx-dash/internal/preferences"
@@ -23,6 +25,7 @@ import (
 type Options struct {
 	Hermes         string
 	Profile        string
+	Clusters       []app.Cluster
 	ASCII, NoColor bool
 	Prefs          string
 }
@@ -32,6 +35,8 @@ type Model struct {
 	confirm, receipt                   string
 	reviewing                          bool
 	live                               *sentinel.Client
+	clusters                           *app.ClusterRegistry
+	activeCluster                      string
 	supervision                        string
 	loading                            bool
 	source                             console.Source
@@ -55,6 +60,32 @@ func New(s console.Source, opt Options) (*Model, error) {
 		if err != nil {
 			return nil, err
 		}
+	}
+	if len(opt.Clusters) > 0 {
+		if opt.Hermes != "" || opt.Profile != "" || s.Demo != nil || s.Bundle != "" {
+			return nil, fmt.Errorf("select a single source")
+		}
+		reg, e := app.NewClusterRegistry(events.New(64), opt.Clusters...)
+		if e != nil {
+			return nil, e
+		}
+		c, p, e := reg.Switch(opt.Clusters[0].ID)
+		if e != nil {
+			return nil, e
+		}
+		a.clusters = reg
+		a.activeCluster = c.Name
+		a.source = console.Source{Bundle: c.BundlePath, Pin: c.PinPath}
+		if a.source.Bundle != "" {
+			a.obs, err = a.source.Read(nil)
+			if err != nil {
+				return nil, err
+			}
+			a.obs.Provenance = p
+		} else {
+			a.obs = m.Observe(p, time.Now(), m.Topology{})
+		}
+		return a, nil
 	}
 	if opt.Hermes != "" {
 		if opt.Profile != "" || s.Demo != nil || s.Bundle != "" {
@@ -271,6 +302,28 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return a, a.loadRun()
 			}
 			a.refresh()
+		case "c":
+			if a.clusters != nil && a.clusters.Count() > 1 {
+				c, p, err := a.clusters.Next()
+				if err != nil {
+					a.notice = "Cluster switch failed: " + err.Error()
+					return a, nil
+				}
+				a.activeCluster = c.Name
+				a.query = nil
+				a.offset = 0
+				a.receipt = ""
+				a.confirm = ""
+				a.selected = 0
+				a.notice = ""
+				a.source = console.Source{Bundle: c.BundlePath, Pin: c.PinPath}
+				if a.source.Bundle != "" {
+					a.refresh()
+					a.obs.Provenance = p
+				} else {
+					a.obs = m.Observe(p, time.Now(), m.Topology{})
+				}
+			}
 		case "v", "s", "t", "x":
 			if d != nil {
 				switch key {
@@ -356,13 +409,20 @@ func (a *Model) View() string {
 	if revoked {
 		badge += "  ! Revoked"
 	}
+	if a.activeCluster != "" {
+		badge += "  [" + a.activeCluster + "]"
+	}
 	nav := []string{"1 Overview", "2 Peers", "3 DNS & Expiry", "4 NDX Sentinel", "5 Approvals", "6 :why"}
 	nav[a.page] = "[" + nav[a.page] + "]"
 	header := []string{"NDX Dash   " + badge, strings.Join(nav, "   ")}
 	if a.notice != "" {
 		header = append(header, a.notice)
 	}
-	footer := []string{"Tab views   w :why   H hints   ? help   r refresh   up/down scroll   q quit"}
+	footerText := "Tab views   w :why   H hints   ? help   r refresh   up/down scroll   q quit"
+	if a.clusters != nil && a.clusters.Count() > 1 {
+		footerText = "c cluster   " + footerText
+	}
+	footer := []string{footerText}
 	h := console.Hint([]string{"mesh.quorum", "mesh.why", "mesh.relay", "sentinel.durable", "approval.c3", "mesh.why"}[a.page], o.Value.Admission)
 	content := a.content()
 	pane := ""

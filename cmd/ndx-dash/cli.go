@@ -12,6 +12,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/ndx-au/ndx-dash/internal/app"
 	"github.com/ndx-au/ndx-dash/internal/console"
 	"github.com/ndx-au/ndx-dash/internal/events"
 	m "github.com/ndx-au/ndx-dash/internal/model"
@@ -27,6 +28,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	fs.StringVar(&s.Pin, "pin", "", "independent pin.json")
 	var structured, follow, revoke, stale bool
 	var count int
+	var clustersFile string
 	var opt tui.Options
 	var query *m.Query
 	if cmd != "tui" {
@@ -44,6 +46,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "tui":
 		fs.StringVar(&opt.Hermes, "hermes-profile", "", "absolute private Hermes review JSON profile")
 		fs.StringVar(&opt.Profile, "sentinel-profile", "", "absolute private NDX Sentinel JSON profile")
+		fs.StringVar(&clustersFile, "clusters", "", "optional absolute private JSON cluster list")
 		fs.BoolVar(&opt.ASCII, "ascii", false, "ASCII only")
 		fs.BoolVar(&opt.NoColor, "no-color", false, "disable styling")
 		fs.StringVar(&opt.Prefs, "prefs", "", "private preferences directory")
@@ -66,7 +69,16 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 	}
-	if opt.Profile != "" || opt.Hermes != "" {
+	if clustersFile != "" {
+		if *demo || s.Bundle != "" || s.Pin != "" || opt.Profile != "" || opt.Hermes != "" {
+			return errors.New("select a single source")
+		}
+		list, err := app.LoadClustersFile(clustersFile)
+		if err != nil {
+			return err
+		}
+		opt.Clusters = list
+	} else if opt.Profile != "" || opt.Hermes != "" {
 		if *demo || s.Bundle != "" || s.Pin != "" {
 			return errors.New("select a single source")
 		}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ndx-au/ndx-dash/internal/app"
 	"github.com/ndx-au/ndx-dash/internal/console"
 	"github.com/ndx-au/ndx-dash/internal/hints"
 	m "github.com/ndx-au/ndx-dash/internal/model"
@@ -20,6 +21,7 @@ import (
 type request struct {
 	m.Query
 	Step, Source string
+	ClusterID    string `json:"cluster_id"`
 	Enabled      bool
 	Generation   uint64
 }
@@ -35,6 +37,8 @@ type dashboard struct {
 	CSRF                    string
 	Cursor                  uint64
 	Demo, Connected, Strict bool
+	Clusters                []app.Cluster
+	ActiveCluster           string
 	Hints                   map[string]hints.Hint
 	Steps                   [4]string
 	States                  map[string]onboarding.State
@@ -54,6 +58,10 @@ func (a *session) view(o ndxip.Observation, v preferences.Settings) dashboard {
 	}
 	if batch, err := a.bus.Replay(a.target, 0); err == nil && len(batch) > 0 {
 		d.Cursor = batch[len(batch)-1].ID
+	}
+	if a.clusters != nil {
+		d.Clusters = a.clusters.List()
+		d.ActiveCluster = a.activeCluster
 	}
 	if !d.Connected && !d.Sentinel && !d.Review {
 		d.Source = "No target"
@@ -179,6 +187,33 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
 	}
 	var q *m.Query
 	switch route {
+	case "GET /api/clusters":
+		var list []app.Cluster
+		if a.clusters != nil {
+			list = a.clusters.List()
+		}
+		send(struct {
+			Active     string        `json:"active"`
+			Generation uint64        `json:"generation"`
+			Clusters   []app.Cluster `json:"clusters"`
+		}{a.activeCluster, a.target.Generation, list})
+		return
+	case "POST /api/clusters/switch":
+		if in.ClusterID == "" {
+			http.Error(w, "Missing cluster_id", 400)
+			return
+		}
+		if err := s.switchCluster(a, in.ClusterID); err != nil {
+			switch {
+			case s.demo:
+				http.Error(w, err.Error(), 403)
+			case errors.Is(err, app.ErrClusterNotFound):
+				http.Error(w, err.Error(), 404)
+			default:
+				http.Error(w, err.Error(), 400)
+			}
+			return
+		}
 	case "POST /api/source/switch":
 		if in.Source != "demo" && in.Source != "real" {
 			http.Error(w, "Unknown source", 400)
@@ -254,7 +289,7 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
 	case "GET /":
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		page.Execute(w, d)
-	case "GET /api/overview", "GET /api/onboarding", "POST /api/onboarding/step", "POST /api/source/switch", "POST /api/preferences/hints", "POST /api/demo/action":
+	case "GET /api/overview", "GET /api/onboarding", "POST /api/onboarding/step", "POST /api/source/switch", "POST /api/clusters/switch", "POST /api/preferences/hints", "POST /api/demo/action":
 		send(d)
 	case "GET /api/topology":
 		send(o)

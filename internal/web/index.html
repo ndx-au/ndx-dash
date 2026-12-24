@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/app.css"><script defer src="/static/app.js"></script></head>
 <body data-cursor="{{.Cursor}}" data-token="{{.CSRF}}" data-generation="{{.Provenance.Generation}}">
 <header><b>◈ NDX Dash</b><strong class="badge">{{.Source}}</strong>
+{{if gt (len .Clusters) 1}}<select id="cluster-select" aria-label="Active cluster">{{range .Clusters}}<option value="{{.ID}}"{{if eq .ID $.ActiveCluster}} selected{{end}}>{{.Name}}</option>{{end}}</select>{{end}}
 <nav><a href="#welcome">Welcome</a><a href="#overview">Overview</a><a href="#topology">Topology</a><a href="#dns">DNS &amp; Expiry</a><a href="#sentinel">NDX Sentinel</a><a href="#approvals">Approvals</a><a href="#inspect">Bundle Inspector</a></nav>
 <button id="hints">Hints [{{if .Hints}}ON{{else}}OFF{{end}}]</button><button id="help">Help → Tutorials</button></header>
 <div id="error" role="alert"></div>

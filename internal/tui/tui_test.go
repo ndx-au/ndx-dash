@@ -1,14 +1,22 @@
 package tui
 
 import (
+	"encoding/json"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/ndx-au/ndx-dash/internal/app"
 	"github.com/ndx-au/ndx-dash/internal/console"
+	"github.com/ndx-au/ndx-dash/internal/events"
 	"github.com/ndx-au/ndx-dash/internal/model"
+	"github.com/ndx-au/ndx-ip/core/wire"
+	"github.com/ndx-au/ndx-ip/enrollment"
 )
 
 func key(a *Model, s string) { a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}) }
@@ -170,5 +178,92 @@ func TestHumanReview(t *testing.T) {
 		key(a, "y")
 		see("Approval recorded")
 		see("Execution has not started")
+	}
+}
+
+func makeTUICluster(t *testing.T, id, name string, peers ...string) app.Cluster {
+	t.Helper()
+	at := uint64(time.Now().Unix() - 2)
+	n, err := enrollment.Init(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range peers {
+		if _, err := n.Enroll("default", wire.Token(p), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(peers) >= 2 {
+		if err := n.Grant(wire.Token(peers[0]), wire.Token(peers[1]), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	bPath := filepath.Join(dir, "bundle-"+id+".ndx")
+	pPath := filepath.Join(dir, "pin.json")
+	data, err := n.Build(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := json.Marshal(n.Pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bPath, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pPath, pin, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return app.Cluster{
+		ID:         id,
+		Name:       name,
+		Kind:       "offline",
+		BundlePath: bPath,
+		PinPath:    pPath,
+		Provenance: model.Provenance{SourceKind: model.SourceOffline, ProfileID: id, InstanceID: name, Generation: 1},
+	}
+}
+
+func TestMultiClusterSwitching(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	cA := makeTUICluster(t, "cluster-a", "Alpha", "alpha-edge", "alpha-db")
+	cB := makeTUICluster(t, "cluster-b", "Beta", "beta-edge", "beta-db")
+
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 140, Height: 40}} {
+		a, err := New(console.Source{}, Options{Clusters: []app.Cluster{cA, cB}, ASCII: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Update(size)
+		key(a, "2") // Peers view
+		vA := a.View()
+		if !strings.Contains(vA, "[Alpha]") || !strings.Contains(vA, "alpha-edge") || strings.Contains(vA, "beta-edge") {
+			t.Fatalf("expected Alpha cluster view, got:\n%s", vA)
+		}
+		if strings.Contains(vA, "\x1b") || lipgloss.Width(vA) > size.Width || lipgloss.Height(vA) != size.Height {
+			t.Fatalf("layout bounds violated at %+v:\n%s", size, vA)
+		}
+		_, provA, _ := a.clusters.Active()
+
+		// Switch cluster with 'c'
+		key(a, "c")
+		vB := a.View()
+		if !strings.Contains(vB, "[Beta]") || !strings.Contains(vB, "beta-edge") || strings.Contains(vB, "alpha-edge") {
+			t.Fatalf("expected Beta cluster view after 'c', got:\n%s", vB)
+		}
+		if strings.Contains(vB, "\x1b") || lipgloss.Width(vB) > size.Width || lipgloss.Height(vB) != size.Height {
+			t.Fatalf("layout bounds violated after switch at %+v:\n%s", size, vB)
+		}
+		// Late event from Cluster A must be rejected.
+		if err := a.clusters.PublishEvent(events.Event{Provenance: provA, Topic: "snapshot", Payload: "late"}); !errors.Is(err, events.ErrSource) {
+			t.Fatalf("expected ErrSource for late cluster-a event, got %v", err)
+		}
+		// Toggle hints OFF and verify cluster badge remains visible.
+		key(a, "H")
+		vNoHints := a.View()
+		if !strings.Contains(vNoHints, "[Beta]") || strings.Contains(vNoHints, "Press ?") {
+			t.Fatalf("unexpected hints-off view:\n%s", vNoHints)
+		}
 	}
 }

@@ -75,6 +75,9 @@ if ($('form')) $('form').onsubmit = e => {
   e.preventDefault()
   inspect(new FormData(e.target)).catch(fail)
 }
+if ($('#cluster-select')) $('#cluster-select').onchange = e => {
+  reload('clusters/switch',{cluster_id:e.target.value},'overview').catch(fail)
+}
 async function click(b) {
   const d = b.dataset
   if (d.fleet) return fleet(d.fleet)
@@ -136,7 +139,7 @@ function subscribe() {
   const cursor = BigInt(document.body.dataset.cursor)
   events = new EventSource('/api/events')
   events.addEventListener('resync', () => location.reload())
-  for (const topic of ['source','clock','relay','quorum','grant','reset','snapshot']) {
+  for (const topic of ['source','cluster','clock','relay','quorum','grant','reset','snapshot']) {
     events.addEventListener(topic, e => {
       if (BigInt(e.lastEventId) > cursor || JSON.parse(e.data).Provenance.Generation !== generation) {
         events.close()
