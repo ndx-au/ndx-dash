@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndx-dash",
-  "reconciled_at": "2026-12-24T07:10:06Z",
+  "reconciled_at": "2026-12-24T07:25:20Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "1c459936ed1dbf4c99c028bd2884a4b426660978e72cafcd587c67c15ad9d153",
+  "roadmap_sha256": "b3e8914e4db6754555ff55e8857a954fff9aafbd3e727d4ecc509dce03c1e2ab",
   "phases": {
     "P00": {
       "milestone": "M0",
-      "status": "in_progress",
+      "status": "complete",
       "required_slices": [
         "P00-S01",
         "P00-S02",
@@ -21,10 +21,12 @@
           "issue_url": "https://github.com/ndx-au/ndx-dash/issues/2",
           "title": "[P00-S01] Root Apache-2.0 LICENSE, pure-Go module, public dependency guard, and cross-platform CI",
           "dependencies": [],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:09:23Z",
-          "evidence_links": []
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T07:21:59Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/2"
+          ]
         },
         {
           "id": "P00-S02",
@@ -34,10 +36,12 @@
           "dependencies": [
             "P00-S01"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:09:24Z",
-          "evidence_links": []
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T07:22:03Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/3"
+          ]
         },
         {
           "id": "P00-S03",
@@ -47,10 +51,12 @@
           "dependencies": [
             "P00-S02"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:09:26Z",
-          "evidence_links": []
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T07:22:06Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/4"
+          ]
         },
         {
           "id": "P00-S04",
@@ -62,19 +68,90 @@
             "P00-S02",
             "P00-S03"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:09:27Z",
-          "evidence_links": []
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T07:25:04Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/5"
+          ]
         }
       ],
       "anomalies": []
     },
     "P01": {
       "milestone": "M1",
-      "status": "unplanned",
-      "required_slices": [],
-      "slices": [],
+      "status": "in_progress",
+      "required_slices": [
+        "P01-S01",
+        "P01-S02",
+        "P01-S03",
+        "P01-S04"
+      ],
+      "slices": [
+        {
+          "id": "P01-S01",
+          "issue_number": 6,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/6",
+          "title": "[P01-S01] ndx-ip verified stream collector, diagnostics, durable pins, and expiry radar",
+          "dependencies": [
+            "P00"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:22:08Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/6"
+          ]
+        },
+        {
+          "id": "P01-S02",
+          "issue_number": 7,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/7",
+          "title": "[P01-S02] Read-only ndx-netd / ndx-relay observer clients and Mode 0 public bundle inspector (ndx-dash inspect)",
+          "dependencies": [
+            "P01-S01"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:22:09Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/7"
+          ]
+        },
+        {
+          "id": "P01-S03",
+          "issue_number": 8,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/8",
+          "title": "[P01-S03] Shared Go :why admission evaluator and rich P01 demo mesh scenarios",
+          "dependencies": [
+            "P01-S01",
+            "P01-S02"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:22:11Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/8"
+          ]
+        },
+        {
+          "id": "P01-S04",
+          "issue_number": 9,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/9",
+          "title": "[P01-S04] Independent P01 verification gate, tri-OS checks, and Mode 0 / Mesh docs + wiki",
+          "dependencies": [
+            "P01-S01",
+            "P01-S02",
+            "P01-S03"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:22:12Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/9"
+          ]
+        }
+      ],
       "anomalies": []
     },
     "P02": {

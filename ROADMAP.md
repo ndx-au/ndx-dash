@@ -53,7 +53,11 @@
   1. Feed a private `state.json` file to `ndx-dash inspect` and confirm explicit rejection.
   2. Tamper with a bundle signature or mismatch `pin.json` and confirm verification fails closed.
   3. Point the observer client at a non-observer/broker socket or mismatched UID and confirm refusal.
-- **Workslice mappings** — Roadmap-level until `P01` phase entry.
+- **Workslice mappings** —
+  - `P01-S01` -> [#6](https://github.com/ndx-au/ndx-dash/issues/6) (`ndx-ip` verified stream collector, diagnostics, durable pins, and expiry radar; deps: `P00`)
+  - `P01-S02` -> [#7](https://github.com/ndx-au/ndx-dash/issues/7) (Read-only `ndx-netd`/`ndx-relay` observer clients and Mode 0 public bundle inspector `ndx-dash inspect`; deps: `P01-S01`)
+  - `P01-S03` -> [#8](https://github.com/ndx-au/ndx-dash/issues/8) (Shared Go `:why` admission evaluator and rich P01 demo mesh scenarios; deps: `P01-S01`, `P01-S02`)
+  - `P01-S04` -> [#9](https://github.com/ndx-au/ndx-dash/issues/9) (Independent P01 verification gate, tri-OS checks, and Mode 0 / Mesh docs + wiki; deps: `P01-S01`, `P01-S02`, `P01-S03`)
 
 ### P02 — Flagship Bubble Tea TUI and Scriptable CLI (`:why`)
 
