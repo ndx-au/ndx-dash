@@ -70,7 +70,10 @@
 - **Known-bad controls** —
   1. Run `:why` against a stale snapshot and a revoked peer; confirm the UI never reports `Allowed` and explicitly distinguishes `Stale` vs. `Revoked`.
   2. Verify via OS socket inspection that `ndx-dash tui` binds zero listening TCP/UDP ports, and disabling Hints (`H`) never hides mandatory `DEMO` or revocation warnings.
-- **Workslice mappings** — Roadmap-level until `P02` phase entry.
+- **Workslice mappings** —
+  - `P02-S01` -> [#10](https://github.com/ndx-au/ndx-dash/issues/10) (Scriptable CLI commands `status`, `peers`, `events --follow`, `why` with `--demo` and `--json`; deps: `P01`)
+  - `P02-S02` -> [#11](https://github.com/ndx-au/ndx-dash/issues/11) (Flagship Bubble Tea TUI `ndx-dash tui` with `:why`, `H` Hints toggle, `?` glossary, and `--demo`; deps: `P02-S01`)
+  - `P02-S03` -> [#12](https://github.com/ndx-au/ndx-dash/issues/12) (Independent P02 verification gate, tri-OS PTY qualification, and TUI/CLI docs + wiki; deps: `P02-S01`, `P02-S02`)
 
 ### P03 — Embedded `ndx-ip` Web Dashboard, Topology Graph, Hints & Onboarding Track 1
 
