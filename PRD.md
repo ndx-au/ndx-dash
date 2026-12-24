@@ -2,7 +2,7 @@
 
 - **Product:** NDX Dash (`ndx-au/ndx-dash`)
 - **License:** Apache-2.0 (public repository)
-- **Status:** Draft v1 (initial baseline)
+- **Status:** Draft v2 (includes Hints Mode, 3-Track Guided Onboarding, and Isolated Demo Provider)
 - **Related documents:** [ROADMAP.md](ROADMAP.md), [AGENTS.md](AGENTS.md), [README.md](README.md)
 
 ---
@@ -33,9 +33,10 @@ Operators need one calm, trustworthy console to inspect overlay topology and aut
 ### Pillar 1: Single Pure-Go `CGO_ENABLED=0` Binary
 
 - One static `ndx-dash` binary (`CGO_ENABLED=0`) targeting Linux, macOS (`arm64`), OpenBSD 8.0, and FreeBSD.
-- One shared pure-Go core (`internal/{app,model,capabilities,profiles,auth,events}`) consumed directly by:
+- One shared pure-Go core (`internal/{app,model,capabilities,profiles,auth,events,hints,preferences,onboarding}`) consumed directly by:
   - **Bubble Tea TUI (`ndx-dash tui`)** and scriptable CLI subcommands (`status`, `peers`, `events --follow`, `why`, `inspect`), with zero listening TCP sockets.
   - **Embedded Web UI and Go BFF (`ndx-dash web`)** served via `net/http` + Server-Sent Events (SSE) with embedded static assets, **zero runtime Node.js**, and **zero external CDN calls**.
+  - **Isolated Demo Mode (`ndx-dash --demo`, `ndx-dash tui --demo`, `ndx-dash web --demo`, and Web "Try Demo Mode")** backed by `internal/providers/demo` exercising the exact same UI, SSE, admission, and approval components over deterministic synthetic fixtures.
 
 ### Pillar 2: Capability-Driven Providers
 
@@ -44,6 +45,7 @@ Small, explicit provider interfaces (`TopologyReader`, `ExecutionReader`, `LogSt
 - **`providers/ndxip`:** Connects to `ndx-ip` directory `/v3/diagnostics` and verified `/v3/stream` via `snapshot.Supervisor` and `consensus.ReloadingTLS`; reads dedicated read-only `ndx-netd` observer sockets (`--observer-socket` / `--observer-uid`) and opt-in `ndx-relay` aggregate observer sockets; supports Mode 0 offline inspection of public `bundle-*.ndx` and independent `pin.json`.
 - **`providers/sentinel`:** Supports Server HTTP (Ed25519 signed or bearer token), Companion local (loopback or private Unix socket — never exposed remotely through the BFF), and Mesh (`/ops/v1/*` via `ndx-ip` broker with zero HTTP fallback). Targets Control v2 `/v2/*` with documented compatibility adapters where required.
 - **`providers/hermes`:** Consumes an authenticated out-of-band review and human C3 approval/denial contract. Never reads Hermes or **NDX Sentinel** SQLite databases directly.
+- **`providers/demo`:** Implements the exact same capability interfaces over deterministic in-memory fixtures and controllable synthetic time, performing zero outbound network or Unix socket I/O and carrying `model.SourceDemo` provenance throughout.
 - **`providers/phc`:** Reserved extension point for future providers.
 
 ### Pillar 3: Two Flagship Features
@@ -59,6 +61,16 @@ Small, explicit provider interfaces (`TopologyReader`, `ExecutionReader`, `LogSt
    - Displays requester, target, operation, consequence class, sanitized arguments, kit revision, intent digest, and expiry.
    - Records single-use, intent-bound approve or deny decisions.
    - **Never auto-dispatches on approval:** recording human approval satisfies the authorization gate without implicitly executing side effects from the dashboard process.
+
+3. **Human-First Learning: Global Hints Mode & 3-Track Guided Onboarding**
+   - **Toggleable Hints Mode:** Enabled on first launch and toggled via top-bar `Hints [ON]` in the Web UI or `H` in the TUI (persisted per user/principal in `internal/preferences`, strictly separate from credentials and trust pins). When disabled, hints disappear cleanly and reclaim layout space while mandatory security warnings, `DEMO` badges, trust indicators, and approval consequences remain visible.
+   - **Consistent 3-question help structure:** Every curated entry in `internal/hints`, FAQs, tutorials, and empty states answers *What is this? / Why does it matter? / What can I do?* Compiled as boring Go literals (zero runtime AI, zero external docs fetch, zero duplicated JS catalog).
+   - **Guided Web Onboarding (3 Tracks) & Isolated Demo Mode:** Accessible from the Welcome screen and **Help -> Tutorials**, using the real dashboard views with a collapsible checklist driven by server-evaluated completion predicates:
+     - **Track 1 (`mesh`):** `ndx-ip` Sovereign Mesh (source provenance -> directional topology & grant drawer -> `:why` verdict -> expiry & revocation).
+     - **Track 2 (`sentinel`):** **NDX Sentinel** Server Management (`/v2/capabilities` -> Customer Sync kit & flow -> durable execution & live logs -> sanitized license status).
+     - **Track 3 (`yinyang`):** Yin-Yang Fleet (`snlite` Companion capabilities -> CRM-ready kit with allowlisted origins & opaque `sn.secret.ref` -> pending Hermes C3 review -> single-use approve/deny & replay rejection without auto-dispatch).
+   - **Real-target switching without contamination:** Every step offers **Use real target**, tracking demo practice separately from real verification. Real revocations and real C3 approvals are never required to finish a tutorial.
+   - **Strict source provenance (`model.Provenance`):** `SourceDemo`, `SourceOffline`, and `SourceLive` propagate across `Observation[T]`, SSE events, tutorial results, and caches. `--demo` initializes zero real providers; every demo screen, drawer, approval dialog, and export carries the persistent `DEMO · Synthetic data · No real actions` indicator.
 
 ### Pillar 4: Strict Security & Public-Repo Commercial Boundaries
 

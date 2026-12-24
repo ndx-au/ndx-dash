@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "repository": "ndx-au/ndx-dash",
+  "reconciled_at": "2026-12-24T07:10:06Z",
+  "roadmap_path": "ROADMAP.md",
+  "roadmap_sha256": "1c459936ed1dbf4c99c028bd2884a4b426660978e72cafcd587c67c15ad9d153",
+  "phases": {
+    "P00": {
+      "milestone": "M0",
+      "status": "in_progress",
+      "required_slices": [
+        "P00-S01",
+        "P00-S02",
+        "P00-S03",
+        "P00-S04"
+      ],
+      "slices": [
+        {
+          "id": "P00-S01",
+          "issue_number": 2,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/2",
+          "title": "[P00-S01] Root Apache-2.0 LICENSE, pure-Go module, public dependency guard, and cross-platform CI",
+          "dependencies": [],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:09:23Z",
+          "evidence_links": []
+        },
+        {
+          "id": "P00-S02",
+          "issue_number": 3,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/3",
+          "title": "[P00-S02] Shared normalized core, Observation[T] with Provenance, and isolated profile store",
+          "dependencies": [
+            "P00-S01"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:09:24Z",
+          "evidence_links": []
+        },
+        {
+          "id": "P00-S03",
+          "issue_number": 4,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/4",
+          "title": "[P00-S03] Global Hints catalog, Preferences store, 3-track Onboarding engine, and zero-network Demo provider",
+          "dependencies": [
+            "P00-S02"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:09:26Z",
+          "evidence_links": []
+        },
+        {
+          "id": "P00-S04",
+          "issue_number": 5,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/5",
+          "title": "[P00-S04] Independent P00 phase verification, tri-OS qualification, and initial docs/wiki baseline",
+          "dependencies": [
+            "P00-S01",
+            "P00-S02",
+            "P00-S03"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:09:27Z",
+          "evidence_links": []
+        }
+      ],
+      "anomalies": []
+    },
+    "P01": {
+      "milestone": "M1",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P02": {
+      "milestone": "M1",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P03": {
+      "milestone": "M2",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P04": {
+      "milestone": "M3",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P05": {
+      "milestone": "M3",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P06": {
+      "milestone": "M4",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P07": {
+      "milestone": "M5",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P08": {
+      "milestone": "M5",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    }
+  }
+}
