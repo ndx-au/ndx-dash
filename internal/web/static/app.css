@@ -45,3 +45,4 @@ header{gap:5px}nav{order:5;flex-basis:100%;justify-content:start;overflow:auto;f
 main,.panel,.tools,th,td{padding:9px}button{padding:7px}table{font-size:14px;table-layout:fixed}
 #drawer{scroll-margin-top:240px}}
 #sentinel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24em;overflow:auto} #sentinel .hint{margin:12px 0} #sn-list a{text-transform:capitalize}
+#inbox {overflow-wrap:anywhere;white-space:pre-line} #inbox pre {white-space:pre-wrap;overflow-wrap:anywhere} #inbox .panel {margin-block:1rem}

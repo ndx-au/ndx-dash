@@ -77,10 +77,17 @@ if ($('form')) $('form').onsubmit = e => {
 }
 async function click(b) {
   const d = b.dataset
+  if (d.fleet) return fleet(d.fleet)
   if (d.track) {
     tutorial.open = true
     sessionStorage.tutorial = 'open'
+    if (d.track === 'yinyang') {
+      if (!$('[data-fleet="companion"]')) return reload('source/switch',{source:'demo'},'approvals')
+      location.hash = 'approvals'
+      return fleet('companion')
+    }
     if (!$('#sn-overview')) return reload('source/switch',{source:'demo'},'sentinel')
+    if ($('[data-fleet="companion"]')) await post('demo/action',{action:'server'})
     location.hash = 'sentinel'
     return
   }
@@ -218,5 +225,78 @@ async function supervise(path) {
     if (signal?.aborted) return
     panel.textContent = 'Read unavailable'
     throw error
+  }
+}
+
+function fleetProgress(states) {
+  let count = 0
+  for (const li of document.querySelectorAll('#fleet-list li')) {
+    const state = states[li.dataset.check] || ''
+    li.querySelector('strong').textContent = state
+    if (state === 'completed') count++
+  }
+  $('#fleet-progress').textContent = 'Demo ' + count + '/4'
+}
+async function fleet(step) {
+  const box = $('#inbox')
+  box.replaceChildren()
+  let data
+  if (step === 'review') {
+    const response = await fetch('/api/approvals', {headers:{
+      'X-CSRF-Token':document.body.dataset.token, 'X-Generation':String(generation)
+    }})
+    if (!response.ok) throw Error(await response.text())
+    data = await response.json()
+  } else data = await post('approvals/' + step)
+  fleetProgress(data.States)
+  if (data.Message) box.textContent = data.Message
+  else if (!data.Requests?.length) box.textContent = 'No pending requests'
+  for (const r of data.Requests || []) {
+    const panel = document.createElement('div')
+    panel.className = 'panel'
+    const details = document.createElement('pre')
+    details.textContent = [
+      data.Banner, r.Issuer + ' · ' + r.ID + ' · C3 · Human approval required',
+      'Requester · ' + r.Requester, 'Target · ' + r.Target, 'Operation · ' + r.Operation,
+      'Sanitized arguments · ' + r.SecretRef, 'Kit · ' + r.KitRevision,
+      'Allowed origin · ' + r.AllowedOrigin, 'Intent digest · ' + r.IntentDigest,
+      'Profile · ' + r.ProfileID + ' / ' + r.Provenance.InstanceID + ' · Generation ' + generation,
+      'Expires · ' + r.Expires
+    ].filter(Boolean).join('\n')
+    const timer = document.createElement('strong')
+    const result = document.createElement('p')
+    panel.append(details,timer,result)
+    box.append(panel)
+    const action = (label, fn) => {
+      const b = document.createElement('button')
+      b.textContent = label
+      b.onclick = () => fn().catch(fail)
+      panel.append(b)
+    }
+    async function decide(approve) {
+      const vote = {ID:r.ID,ProfileID:r.ProfileID,Intent:r.IntentDigest,IntentDigest:r.IntentDigest,
+        Provenance:r.Provenance,Nonce:r.Nonce,Approve:approve,Decision:approve?'approved':'denied'}
+      const path = 'approvals/' + encodeURIComponent(r.ID)
+      const receipt = await post(path + '/decide',vote)
+      panel.querySelectorAll('button').forEach(b => b.remove())
+      timer.remove()
+      result.textContent = receipt.Message
+      fleetProgress(receipt.States)
+      if (data.Banner) action('Try replay', async () => {
+        result.textContent = receipt.Message + '\n' + (await post(path + '/replay-test',vote)).Message
+      })
+    }
+    if (r.Pending) {
+      action(data.Banner?'Simulate approval':'Approve', () => decide(true))
+      action(data.Banner?'Simulate denial':'Deny', () => decide(false))
+      function remaining() {
+        if (!timer.isConnected) return
+        const seconds = Math.ceil((Date.parse(r.Expires) - (data.Banner?Date.parse(data.Now):Date.now()))/1000)
+        timer.textContent = seconds > 0 ? seconds + 's remaining' + (data.Banner?' · demo clock':'') : 'Expired'
+        if (seconds <= 0) panel.querySelectorAll('button').forEach(b => b.disabled = true)
+        else if (!data.Banner) setTimeout(remaining,1000)
+      }
+      remaining()
+    }
   }
 }

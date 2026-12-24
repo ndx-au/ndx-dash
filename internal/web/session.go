@@ -19,6 +19,8 @@ import (
 )
 
 type session struct {
+	reviewed map[string]m.ApprovalRequest
+	last     m.ApprovalDecision
 	mu       sync.Mutex
 	used     time.Time
 	csrf     string
@@ -43,9 +45,14 @@ func (s *server) switchTo(a *session, practice bool) error {
 	switch {
 	case practice:
 		src.Demo = demo.New(generation, a.bus)
+		src.Reviewer = src.Demo
 		p = src.Demo.Source()
 	case s.demo:
 		return errors.New("--demo is isolated. Restart without --demo to use a real target.")
+	case s.review != nil:
+		client := s.review.WithGeneration(generation)
+		src.Reviewer = client
+		p = client.Source()
 	case s.targetClient != nil:
 		p = s.targetClient.Source()
 	case s.bundle != "":
@@ -71,6 +78,8 @@ func (s *server) switchTo(a *session, practice bool) error {
 	a.engine = onboarding.New(p)
 	a.states = map[string]onboarding.State{}
 	a.timeline = nil
+	a.reviewed = nil
+	a.last = m.ApprovalDecision{}
 	return a.bus.Publish(events.Event{Topic: "source", Payload: "changed", Provenance: p, Timestamp: time.Now()})
 }
 

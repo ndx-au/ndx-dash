@@ -42,6 +42,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		fs.BoolVar(&follow, "follow", false, "follow through end of stream")
 		fs.IntVar(&count, "count", 0, "maximum events")
 	case "tui":
+		fs.StringVar(&opt.Hermes, "hermes-profile", "", "absolute private Hermes review JSON profile")
 		fs.StringVar(&opt.Profile, "sentinel-profile", "", "absolute private NDX Sentinel JSON profile")
 		fs.BoolVar(&opt.ASCII, "ascii", false, "ASCII only")
 		fs.BoolVar(&opt.NoColor, "no-color", false, "disable styling")
@@ -65,7 +66,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 	}
-	if opt.Profile != "" {
+	if opt.Profile != "" || opt.Hermes != "" {
 		if *demo || s.Bundle != "" || s.Pin != "" {
 			return errors.New("select a single source")
 		}

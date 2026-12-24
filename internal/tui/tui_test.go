@@ -23,7 +23,7 @@ func TestLayout(t *testing.T) {
 			}
 			a.Update(size)
 			for i, text := range []string{"Verified Quorum", "laptop -> crm", "RelayGrant", "Pending C3", ":why laptop", "Glossary"} {
-				key(a, string("12346?"[i]))
+				key(a, string("12356?"[i]))
 				v := a.View()
 				if !strings.Contains(v, text) || strings.Contains(v, "\x1b") || lipgloss.Width(v) > size.Width || lipgloss.Height(v) != size.Height {
 					t.Fatal(v)
@@ -118,7 +118,7 @@ func TestSentinelView(t *testing.T) {
 			t.Fatal(err)
 		}
 		a.Update(size)
-		key(a, "5")
+		key(a, "4")
 		key(a, "nnn")
 		key(a, "H")
 		view := a.View()
@@ -130,5 +130,45 @@ func TestSentinelView(t *testing.T) {
 		if strings.Contains(view, "\x1b") || lipgloss.Width(view) > size.Width || lipgloss.Height(view) != size.Height {
 			t.Fatal(view)
 		}
+	}
+}
+
+func TestHumanReview(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	for _, width := range []int{80, 140} {
+		a, e := New(console.Practice(), Options{ASCII: width == 80})
+		if e != nil {
+			t.Fatal(e)
+		}
+		a.Update(tea.WindowSizeMsg{Width: width, Height: map[int]int{80: 24, 140: 40}[width]})
+		key(a, "5H")
+		see := func(s string) {
+			t.Helper()
+			v := a.View()
+			if !strings.Contains(v, s) || !strings.Contains(v, "DEMO") || !strings.Contains(v, "Human approval required") || strings.Contains(v, "\x1b") || lipgloss.Width(v) > width {
+				t.Fatal(v)
+			}
+		}
+		for _, s := range []string{"crm-sync@3", "Update customer email", "sn.secret.ref:demo-crm", "Intent digest", "Expires", "CRM Companion", "Demo sales assistant"} {
+			see(s)
+		}
+		key(a, "ay")
+		see("Confirm approval")
+		if !a.source.Demo.Request().Value.Pending {
+			t.Fatal("missing confirmation")
+		}
+		key(a, "n")
+		key(a, "d")
+		see("Confirm denial")
+		key(a, "y")
+		see("Denial recorded")
+		key(a, "a")
+		key(a, "y")
+		see("ErrReplay")
+		key(a, "x")
+		key(a, "a")
+		key(a, "y")
+		see("Approval recorded")
+		see("Execution has not started")
 	}
 }

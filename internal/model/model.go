@@ -133,13 +133,19 @@ const (
 )
 
 type ApprovalRequest struct {
-	ID, Intent, Issuer string
-	Class              ConsequenceClass
-	Pending            bool
+	ID, Intent, Issuer                                                  string
+	Requester, Target, Operation, KitRevision, AllowedOrigin, SecretRef string
+	ProfileID, IntentDigest, Nonce                                      string
+	Provenance                                                          Provenance
+	Expires                                                             time.Time
+	Class                                                               ConsequenceClass
+	Pending                                                             bool
 }
 type ApprovalDecision struct {
-	ID, Intent string
-	Approve    bool
-	Provenance Provenance
-	Banner     string
+	ID, Intent                               string
+	ProfileID, IntentDigest, Decision, Nonce string
+	Dispatched                               bool
+	Approve                                  bool
+	Provenance                               Provenance
+	Banner                                   string
 }

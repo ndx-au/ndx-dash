@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/ndx-au/ndx-dash/internal/providers/hermes"
 	"html/template"
 	"net"
 	"net/http"
@@ -29,6 +30,7 @@ var page = template.Must(template.ParseFS(assets, "index.html"))
 const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 type config struct {
+	review                                               *hermes.Client
 	targetClient                                         *sentinel.Client
 	listen, socket, cert, key, token, bundle, pin, prefs string
 	demo                                                 bool
@@ -37,6 +39,7 @@ type config struct {
 func Run(args []string) error {
 	var c config
 	f := flag.NewFlagSet("web", flag.ContinueOnError)
+	hp := f.String("hermes-profile", "", "absolute private Hermes review JSON profile")
 	profile := f.String("sentinel-profile", "", "absolute private NDX Sentinel JSON profile")
 	f.BoolVar(&c.demo, "demo", false, "isolated synthetic dashboard")
 	f.StringVar(&c.listen, "listen", "127.0.0.1:8787", "TCP address")
@@ -52,6 +55,16 @@ func Run(args []string) error {
 	}
 	if f.NArg() != 0 || (c.bundle == "") != (c.pin == "") || c.demo && c.bundle != "" {
 		return errors.New("supply --bundle and --pin together outside --demo")
+	}
+	if *hp != "" {
+		if c.demo || c.bundle != "" || *profile != "" || c.token == "" {
+			return errors.New("Hermes requires --auth-token and a single source")
+		}
+		client, err := hermes.Load(*hp)
+		if err != nil {
+			return err
+		}
+		c.review = client
 	}
 	if *profile != "" {
 		if c.demo || c.bundle != "" {

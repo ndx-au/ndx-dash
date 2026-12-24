@@ -21,6 +21,7 @@ import (
 	"time"
 
 	m "github.com/ndx-au/ndx-dash/internal/model"
+	"github.com/ndx-au/ndx-dash/internal/privatefile"
 )
 
 func TestNoDatabaseImports(t *testing.T) {
@@ -41,6 +42,7 @@ func TestNoDatabaseImports(t *testing.T) {
 		}
 	}
 }
+
 func socket(t *testing.T, h http.Handler) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "p")
@@ -75,6 +77,7 @@ func client(t *testing.T, cfg Config) *Client {
 	}
 	return c
 }
+
 func fixture(product, path string) string {
 	routes := map[string]string{
 		"identity":           `{"id":"demo","product":"` + product + `"}`,
@@ -89,6 +92,7 @@ func fixture(product, path string) string {
 	}
 	return routes[path]
 }
+
 func exercise(t *testing.T, c *Client) {
 	t.Helper()
 	cap := c.Capabilities()
@@ -164,6 +168,7 @@ func TestTransports(t *testing.T) {
 		})
 	}
 }
+
 func TestCompatibilityOnlyOn404(t *testing.T) {
 	var status atomic.Int32
 	status.Store(404)
@@ -193,6 +198,7 @@ func TestCompatibilityOnlyOn404(t *testing.T) {
 		t.Fatal("fallback after forbidden response")
 	}
 }
+
 func TestRemoteCompanion(t *testing.T) {
 	if ValidateCompanionAccess("192.0.2.5:123") == nil || ValidateCompanionAccess("[::1]:123") != nil {
 		t.Fatal("bad caller guard")
@@ -205,16 +211,17 @@ func TestRemoteCompanion(t *testing.T) {
 	if err := os.Symlink(path, path+"x"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dialPrivate(context.Background(), path+"x"); err == nil {
+	if _, err := privatefile.DialSocket(context.Background(), path+"x"); err == nil {
 		t.Fatal("socket symlink accepted")
 	}
 	if err := os.Chmod(path, 0666); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dialPrivate(context.Background(), path); err == nil {
+	if _, err := privatefile.DialSocket(context.Background(), path); err == nil {
 		t.Fatal("public socket accepted")
 	}
 }
+
 func TestUnavailableMeshNoFallback(t *testing.T) {
 	var count atomic.Int32
 	trap := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { count.Add(1) }))
@@ -227,6 +234,7 @@ func TestUnavailableMeshNoFallback(t *testing.T) {
 		}
 	}
 }
+
 func TestTamperedSignature(t *testing.T) {
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

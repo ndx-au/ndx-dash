@@ -15,16 +15,22 @@ import (
 	"github.com/ndx-au/ndx-dash/internal/hints"
 	m "github.com/ndx-au/ndx-dash/internal/model"
 	"github.com/ndx-au/ndx-dash/internal/preferences"
+	"github.com/ndx-au/ndx-dash/internal/providers/hermes"
 	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel"
 )
 
 type Options struct {
+	Hermes         string
 	Profile        string
 	ASCII, NoColor bool
 	Prefs          string
 }
 type Model struct {
+	rows                               []m.ApprovalRequest
+	selected                           int
+	confirm, receipt                   string
+	reviewing                          bool
 	live                               *sentinel.Client
 	supervision                        string
 	loading                            bool
@@ -50,6 +56,19 @@ func New(s console.Source, opt Options) (*Model, error) {
 			return nil, err
 		}
 	}
+	if opt.Hermes != "" {
+		if opt.Profile != "" || s.Demo != nil || s.Bundle != "" {
+			return nil, fmt.Errorf("select a single source")
+		}
+		client, e := hermes.Load(opt.Hermes)
+		if e != nil {
+			return nil, e
+		}
+		a.source.Reviewer = client
+		a.obs = m.Observe(client.Source(), time.Now(), m.Topology{})
+		a.page = 4
+		return a, nil
+	}
 	if opt.Profile != "" {
 		if s.Demo != nil || s.Bundle != "" {
 			return nil, fmt.Errorf("select a single source")
@@ -59,7 +78,7 @@ func New(s console.Source, opt Options) (*Model, error) {
 			return nil, err
 		}
 		a.obs = m.Observe(a.live.Source(), time.Now(), m.Topology{})
-		a.page = 4
+		a.page = 3
 	} else {
 		a.obs, err = s.Read(nil)
 	}
@@ -69,6 +88,9 @@ func New(s console.Source, opt Options) (*Model, error) {
 type tick time.Time
 
 func (a *Model) Init() tea.Cmd {
+	if a.options.Hermes != "" {
+		return a.readReviews()
+	}
 	if a.live != nil {
 		return a.loadRun()
 	}
@@ -127,12 +149,21 @@ func (a *Model) edit(k tea.KeyMsg) {
 
 func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch k := msg.(type) {
+	case reviewResult:
+		a.reviewing = false
+		a.confirm = ""
+		a.receipt = k.message
+		if k.reload {
+			a.rows = k.rows
+			a.selected = 0
+		}
+		return a, nil
 	case runView:
 		a.supervision = string(k)
 		a.loading = false
 		return a, tea.Tick(2*time.Second, func(time.Time) tea.Msg { return pollRun{} })
 	case pollRun:
-		if a.page == 4 {
+		if a.page == 3 {
 			return a, a.loadRun()
 		}
 	case tick:
@@ -157,6 +188,9 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key == "ctrl+c" {
 			return a, tea.Quit
 		}
+		if a.page == 4 && k.Paste {
+			return a, nil
+		}
 		if a.editing {
 			a.edit(k)
 			return a, nil
@@ -165,13 +199,22 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
 			for _, r := range k.Runes {
 				_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
-				if cmd != nil {
+				// Confirmation must arrive after the prompt has been displayed.
+				if cmd != nil || a.confirm != "" {
 					return a, cmd
 				}
 			}
 			return a, nil
 		}
 		d := a.source.Demo
+		if a.page == 4 && !a.help && a.source.Reviewer != nil {
+			if a.confirm != "" || key == "a" || key == "d" || key == "[" || key == "]" || key == "r" {
+				return a, a.reviewKey(key)
+			}
+		}
+		if a.options.Hermes != "" && key == "r" {
+			return a, a.readReviews()
+		}
 		switch key {
 		case "q":
 			return a, tea.Quit
@@ -194,11 +237,14 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				a.page = int(key[0] - '1')
 			}
-			if a.page == 4 && a.live != nil {
+			if a.page == 4 && a.options.Hermes != "" && len(a.rows) == 0 {
+				return a, a.readReviews()
+			}
+			if a.page == 3 && a.live != nil {
 				return a, a.loadRun()
 			}
 		case "n":
-			if a.page == 4 && d != nil {
+			if a.page == 3 && d != nil {
 				d.AdvanceExecution()
 			}
 		case "w", ":":
@@ -236,6 +282,7 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					d.Advance(time.Second * 15)
 				case "x":
 					d.Reset()
+					a.receipt = ""
 				}
 				a.refresh()
 			}
@@ -246,11 +293,14 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a *Model) content() string {
 	o := a.obs
-	if a.live != nil && a.page != 4 && a.page != 5 {
+	if a.options.Hermes != "" && a.page != 4 {
+		return "Hermes review profile selected. Press 5 for Approvals."
+	}
+	if a.live != nil && a.page != 3 && a.page != 5 {
 		return "No mesh source selected"
 	}
 	switch a.page {
-	case 4:
+	case 3:
 		if a.source.Demo != nil {
 			return string(renderRun(a.source.Demo)) + "\nn advance demo step"
 		}
@@ -264,15 +314,8 @@ func (a *Model) content() string {
 		return console.Peers(o.Value)
 	case 2:
 		return console.DNS(o.Value) + "\n" + console.Radar(o)
-	case 3:
-		if a.source.Reviewer != nil {
-			req := a.source.Reviewer.Request()
-			if req.Provenance == o.Provenance && req.Value.Pending {
-				r := req.Value
-				return fmt.Sprintf("Pending %s   %s   %s\n%s\n\nRead-only preview", r.Class, r.ID, r.Issuer, r.Intent)
-			}
-		}
-		return "No pending requests available (read-only)"
+	case 4:
+		return a.inbox()
 	default:
 		if a.editing {
 			return "why --from PEER --to PEER --service NAME [--action ACT] [--class N]\nEnter  evaluate    Esc  cancel\n\n:" + a.input + "_"
@@ -313,14 +356,14 @@ func (a *Model) View() string {
 	if revoked {
 		badge += "  ! Revoked"
 	}
-	nav := []string{"1 Overview", "2 Peers", "3 DNS & Expiry", "4 Approvals", "5 NDX Sentinel", "6 :why"}
+	nav := []string{"1 Overview", "2 Peers", "3 DNS & Expiry", "4 NDX Sentinel", "5 Approvals", "6 :why"}
 	nav[a.page] = "[" + nav[a.page] + "]"
 	header := []string{"NDX Dash   " + badge, strings.Join(nav, "   ")}
 	if a.notice != "" {
 		header = append(header, a.notice)
 	}
 	footer := []string{"Tab views   w :why   H hints   ? help   r refresh   up/down scroll   q quit"}
-	h := console.Hint([]string{"mesh.quorum", "mesh.why", "mesh.relay", "approval.c3", "sentinel.durable", "mesh.why"}[a.page], o.Value.Admission)
+	h := console.Hint([]string{"mesh.quorum", "mesh.why", "mesh.relay", "sentinel.durable", "approval.c3", "mesh.why"}[a.page], o.Value.Admission)
 	content := a.content()
 	pane := ""
 	width := a.width

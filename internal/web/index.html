@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/app.css"><script defer src="/static/app.js"></script></head>
 <body data-cursor="{{.Cursor}}" data-token="{{.CSRF}}" data-generation="{{.Provenance.Generation}}">
 <header><b>◈ NDX Dash</b><strong class="badge">{{.Source}}</strong>
-<nav><a href="#welcome">Welcome</a><a href="#overview">Overview</a><a href="#topology">Topology</a><a href="#dns">DNS &amp; Expiry</a><a href="#sentinel">NDX Sentinel</a><a href="#inspect">Bundle Inspector</a></nav>
+<nav><a href="#welcome">Welcome</a><a href="#overview">Overview</a><a href="#topology">Topology</a><a href="#dns">DNS &amp; Expiry</a><a href="#sentinel">NDX Sentinel</a><a href="#approvals">Approvals</a><a href="#inspect">Bundle Inspector</a></nav>
 <button id="hints">Hints [{{if .Hints}}ON{{else}}OFF{{end}}]</button><button id="help">Help → Tutorials</button></header>
 <div id="error" role="alert"></div>
 <main>
@@ -22,7 +22,7 @@
 <div class="layout"><article>
 <section id="welcome"><h1>Welcome to NDX Dash</h1><p>Explore your mesh and see who can reach a service.</p>
 <div class="cards"><div><small>TRACK 01</small><h2>Sovereign Mesh</h2><p>Trace a grant from discovery to revocation.</p><button class="primary" id="start">Start Track 1</button></div>
-<div><small>TRACK 02</small><h2>NDX Sentinel Server Management</h2><p>Follow a durable run from kit to log.</p><button data-track="sentinel">Start Track 2</button></div><div><small>TRACK 03</small><h2>Yin-Yang Fleet</h2>Coming soon</div></div>
+<div><small>TRACK 02</small><h2>NDX Sentinel Server Management</h2><p>Follow a durable run from kit to log.</p><button data-track="sentinel">Start Track 2</button></div><div><small>TRACK 03</small><h2>Yin-Yang Fleet</h2><p>Review a CRM change without starting it.</p><button data-track="yinyang">Start Track 3</button></div></div>
 <div class="tools"><button data-source="demo">Try Demo Mode</button><button data-source="real">Connect my infrastructure</button><a href="#overview">Skip for now</a></div></section>
 <section hidden id="overview"><h1>Mesh overview</h1>
 {{if .Connected}}<div class="cards">
@@ -55,6 +55,13 @@
 {{range $i,$e:=.Expiry}}<tr><td>{{$e.Name}}</td><td>{{index $.Countdown $i}}</td></tr>{{end}}</table>
 {{template "hint" (index .Hints "mesh.relay")}}
 {{if and .Connected (not .Demo)}}<button data-step="expiry">Review expiry</button>{{end}}</section>
+<section hidden id="approvals"><h1>Human C3 Approval Inbox</h1>
+<p class="warning">C3 · Human approval required. Review the target and arguments before deciding. Approval does not start execution.</p>
+{{if .Demo}}<button data-fleet="companion">Inspect snlite Companion</button>
+<button data-fleet="origins">Inspect CRM-ready kit</button>{{end}}
+{{if .Review}}<button data-fleet="review">Open pending Hermes requests</button>
+{{else}}<p>Use --hermes-profile with --auth-token for live review.</p><button data-track="yinyang">Try Demo Mode</button>{{end}}
+<div id="inbox" aria-live="polite"></div></section>
 <section hidden id="sentinel"><h1>NDX Sentinel</h1>
 {{if .Sentinel}}
 <p>{{.Provenance.ProfileID}} · {{.Provenance.InstanceID}} · Read-only supervision</p>
@@ -83,6 +90,9 @@
 <button data-track="sentinel">Track 2 · NDX Sentinel Server Management</button>
 <ol id="sn-list">{{range .SentinelSteps}}<li data-check="{{.}}"><a href="#sentinel">{{if eq . "capabilities"}}Inspect server capabilities{{else if eq . "kit"}}Open Customer Sync and its flow{{else if eq . "execution"}}Follow the run and read its logs{{else}}Inspect license status{{end}}</a> <strong>{{index $.States .}}</strong></li>{{end}}</ol>
 <div id="sn-progress">Demo {{len .SentinelProgress.DemoCompleted}}/4 · Verified {{len .SentinelProgress.RealVerified}}/4</div>
+<button data-track="yinyang">Track 3 · Yin-Yang Fleet</button>
+<ol id="fleet-list">{{range .FleetSteps}}<li data-check="{{.}}"><a href="#approvals">{{if eq . "companion"}}Inspect snlite Companion{{else if eq . "origins"}}Inspect CRM origin and credential{{else if eq . "review"}}Review the Hermes C3 request{{else}}Simulate a decision and check execution{{end}}</a> <strong>{{index $.States .}}</strong></li>{{end}}</ol>
+<div id="fleet-progress">Demo {{len .FleetProgress.DemoCompleted}}/4</div>
 <h3>Sovereign Mesh tutorial</h3>
 <ol>{{range .Steps}}<li data-check="{{.}}">{{if eq . "source"}}<a href="#overview">Inspect provenance</a>{{else if eq . "grant"}}<a href="#topology">Select a directional grant</a>{{else if eq . "why"}}Run :why on the edge{{else if $.Demo}}Revoke laptop → crm and check DNS{{else}}<a href="#dns">Review expiry</a>{{end}} <strong>{{if eq (index $.States .) "completed"}}✓ Completed{{else}}{{index $.States .}}{{end}}</strong></li>{{end}}</ol>
 <p>Practised in demo · {{len .Progress.DemoCompleted}}/4</p><p>Verified on real target · {{len .Progress.RealVerified}}/4</p>

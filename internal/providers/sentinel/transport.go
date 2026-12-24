@@ -17,7 +17,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -26,7 +25,6 @@ import (
 	"github.com/ndx-au/ndx-dash/internal/auth"
 	m "github.com/ndx-au/ndx-dash/internal/model"
 	"github.com/ndx-au/ndx-dash/internal/privatefile"
-	"golang.org/x/sys/unix"
 )
 
 type Transport string
@@ -95,42 +93,21 @@ func New(cfg Config) (*Client, error) {
 				return nil, invalid
 			}
 			cfg.URL = "http://localhost"
-			tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) { return dialPrivate(ctx, cfg.Socket) }
+			tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return privatefile.DialSocket(ctx, cfg.Socket)
+			}
 		}
 	case TransportMesh:
 		if cfg.URL != "" || !filepath.IsAbs(cfg.Socket) {
 			return nil, invalid
 		}
-		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) { return dialPrivate(ctx, cfg.Socket) }
+		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return privatefile.DialSocket(ctx, cfg.Socket)
+		}
 	default:
 		return nil, invalid
 	}
 	return &Client{cfg: cfg, source: p, http: &http.Client{Transport: tr, Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
-}
-
-func dialPrivate(ctx context.Context, path string) (net.Conn, error) {
-	if filepath.Clean(path) != path {
-		return nil, invalid
-	}
-	dir, err := privatefile.Open(filepath.Dir(path))
-	if err != nil {
-		return nil, invalid
-	}
-	defer dir.Close()
-	var st unix.Stat_t
-	if unix.Fstatat(int(dir.Fd()), filepath.Base(path), &st, unix.AT_SYMLINK_NOFOLLOW) != nil || st.Mode != unix.S_IFSOCK|0600 || int(st.Uid) != os.Geteuid() {
-		return nil, invalid
-	}
-	conn, err := new(net.Dialer).DialContext(ctx, "unix", path)
-	if err != nil {
-		return nil, invalid
-	}
-	var after unix.Stat_t
-	if unix.Lstat(path, &after) != nil || after.Dev != st.Dev || after.Ino != st.Ino {
-		conn.Close()
-		return nil, invalid
-	}
-	return conn, nil
 }
 
 // Sign the Control v2 GET envelope, including the four empty content/session fields.

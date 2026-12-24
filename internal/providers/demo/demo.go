@@ -203,7 +203,11 @@ func (p *Provider) License() m.Observation[m.LicenseStatus] {
 	return observe(p, m.LicenseStatus{Status: "active", Tier: "Community", Edition: "Demo", Product: map[bool]string{true: "companion", false: "server"}[p.companion], Expires: p.clock.Now().AddDate(1, 0, 0)})
 }
 func (p *Provider) request() m.ApprovalRequest {
-	return m.ApprovalRequest{ID: "review-" + strconv.FormatUint(p.epoch, 10), Intent: "sync CRM contacts", Issuer: "Hermes", Class: m.C3, Pending: !p.decided}
+	id := "demo-review-" + strconv.FormatUint(p.epoch, 10)
+	r := m.ApprovalRequest{ID: id, Nonce: id, Issuer: "Hermes", Class: m.C3, Pending: !p.decided, Provenance: p.source, ProfileID: p.source.ProfileID, Requester: "Demo sales assistant", Target: "CRM Companion", Operation: "Update customer email", KitRevision: "crm-sync@3", AllowedOrigin: "https://crm.example.invalid", SecretRef: "sn.secret.ref:demo-crm", Expires: epochStart.Add(10 * time.Minute)}
+	r.IntentDigest = r.Digest()
+	r.Intent = r.IntentDigest
+	return r
 }
 func (p *Provider) Request() m.Observation[m.ApprovalRequest] {
 	p.mu.Lock()
@@ -224,6 +228,14 @@ func (p *Provider) Decide(d m.ApprovalDecision) (m.Observation[m.ApprovalDecisio
 	if p.decided {
 		return reject, ErrReplay
 	}
+	if !p.clock.Now().Before(r.Expires) {
+		return reject, errors.New("ErrExpired")
+	}
+	legacy := m.ApprovalDecision{ID: r.ID, Intent: r.Intent, Approve: d.Approve, Provenance: p.source}
+	if d != legacy && d != r.Vote(d.Approve) {
+		return reject, errors.New("invalid decision")
+	}
+	d = r.Vote(d.Approve)
 	p.decided = true
 	d.Banner = m.DemoBanner
 	p.emit("decision", d.ID)

@@ -137,7 +137,12 @@ func (e *Engine) matches(step string, v Evidence) bool {
 			return true
 		}
 	case "decision":
-		return e.target.SourceKind == m.SourceDemo && v.Decision != nil && v.Decision.Provenance == e.target && v.Decision.ID == e.pending.ID && v.Decision.Intent == e.pending.Intent && v.ReplayRejected && !v.Dispatched
+		if e.target.SourceKind != m.SourceDemo || v.Decision == nil || !v.ReplayRejected || v.Dispatched || e.pending.ID == "" {
+			return false
+		}
+		expected := e.pending.Vote(v.Decision.Approve)
+		expected.Banner = m.DemoBanner
+		return *v.Decision == expected && expected.Provenance == e.target
 	}
 	return false
 }

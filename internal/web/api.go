@@ -24,6 +24,9 @@ type request struct {
 	Generation   uint64
 }
 type dashboard struct {
+	Review           bool
+	FleetSteps       [4]string
+	FleetProgress    preferences.Progress
 	Sentinel         bool
 	SentinelSteps    [4]string
 	SentinelProgress preferences.Progress
@@ -42,16 +45,17 @@ type dashboard struct {
 
 func (a *session) view(o ndxip.Observation, v preferences.Settings) dashboard {
 	d := dashboard{
+		Review: a.source.Reviewer != nil, FleetSteps: onboarding.Steps("yinyang"), FleetProgress: v.Tutorials["yinyang"],
 		Report: console.Status(o), Topology: o.Value, CSRF: a.csrf,
 		Demo: a.source.Demo != nil, Connected: a.source.Demo != nil || a.source.Bundle != "",
 		Steps: onboarding.Steps("mesh"), States: a.states, Progress: v.Tutorials["mesh"],
-		Sentinel:      a.source.Demo != nil || a.target.SourceKind == m.SourceLive,
+		Sentinel:      a.source.Demo != nil || a.target.SourceKind == m.SourceLive && a.source.Reviewer == nil,
 		SentinelSteps: onboarding.Steps("sentinel"), SentinelProgress: v.Tutorials["sentinel"],
 	}
 	if batch, err := a.bus.Replay(a.target, 0); err == nil && len(batch) > 0 {
 		d.Cursor = batch[len(batch)-1].ID
 	}
-	if !d.Connected && !d.Sentinel {
+	if !d.Connected && !d.Sentinel && !d.Review {
 		d.Source = "No target"
 	}
 	if d.Demo {
@@ -116,6 +120,8 @@ func (a *session) action(action string) error {
 		p.Companion(action == "companion")
 	case "reset":
 		p.Reset()
+		a.reviewed = nil
+		a.last = m.ApprovalDecision{}
 	case "advance":
 		p.Advance(30 * time.Second)
 	case "renew":
@@ -133,6 +139,12 @@ func (a *session) action(action string) error {
 }
 
 func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
+	if r.URL.Path == "/api/approvals" || strings.HasPrefix(r.URL.Path, "/api/approvals/") {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		s.approvals(w, r, a)
+		return
+	}
 	var in request
 	route := r.Method + " " + r.URL.Path
 	if r.Method == "POST" && route != "POST /api/inspect" {
