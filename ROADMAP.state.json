@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndx-dash",
-  "reconciled_at": "2026-12-24T08:24:28Z",
+  "reconciled_at": "2026-12-24T08:44:20Z",
   "roadmap_path": "ROADMAP.md",
   "roadmap_sha256": "4463785c72a4e43ca3c5f483b7af79cbedf9a04bf3080e728f8a250757524da4",
   "phases": {
@@ -347,7 +347,7 @@
     },
     "P05": {
       "milestone": "M3",
-      "status": "in_progress",
+      "status": "complete",
       "required_slices": [
         "P05-S01",
         "P05-S02",
@@ -362,9 +362,9 @@
           "dependencies": [
             "P04"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:54:06Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T08:44:12Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/20"
           ]
@@ -377,9 +377,9 @@
           "dependencies": [
             "P05-S01"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:54:08Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T08:44:15Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/21"
           ]
@@ -393,9 +393,9 @@
             "P05-S01",
             "P05-S02"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:54:09Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T08:44:18Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/22"
           ]
