@@ -32,6 +32,12 @@ func main() {
 				os.Exit(1)
 			}
 			return
+		case "migrate":
+			if err := runMigrate(os.Args[2:], os.Stdout); err != nil {
+				fmt.Fprintln(os.Stderr, "migrate:", err)
+				os.Exit(1)
+			}
+			return
 		case "status", "peers", "why", "events", "tui":
 			if err := run(context.Background(), os.Args[1:], os.Stdout); err != nil {
 				fmt.Fprintln(os.Stderr, err)

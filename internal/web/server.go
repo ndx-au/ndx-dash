@@ -29,6 +29,51 @@ import (
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "index.html"))
 
+// EmbeddedAssets returns the embedded static Web UI filesystem.
+func EmbeddedAssets() embed.FS { return assets }
+
+// Options configures an embedded NDX Dash HTTP handler without binding a socket.
+type Options struct {
+	Host         string
+	PrefsDir     string
+	Demo         bool
+	Bundle       string
+	Pin          string
+	Token        string
+	TargetClient *sentinel.Client
+	ReviewClient *hermes.Client
+	Clusters     []app.Cluster
+}
+
+// NewHandler builds the NDX Dash Web BFF handler for direct HTTP invocation.
+func NewHandler(opt Options) (http.Handler, error) {
+	if opt.Host == "" {
+		opt.Host = "127.0.0.1:8787"
+	}
+	s := &server{
+		config: config{
+			review:       opt.ReviewClient,
+			targetClient: opt.TargetClient,
+			clusters:     opt.Clusters,
+			token:        opt.Token,
+			bundle:       opt.Bundle,
+			pin:          opt.Pin,
+			prefs:        opt.PrefsDir,
+			demo:         opt.Demo,
+		},
+		host:     opt.Host,
+		store:    preferences.Store{Path: opt.PrefsDir, Principal: "local"},
+		sessions: make(map[string]*session),
+	}
+	if _, err := s.store.Load(); err != nil {
+		return nil, err
+	}
+	if _, err := s.start(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
 const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 type config struct {
