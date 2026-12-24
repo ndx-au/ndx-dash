@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndx-dash",
-  "reconciled_at": "2026-12-24T08:44:20Z",
+  "reconciled_at": "2026-12-24T09:06:06Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "4463785c72a4e43ca3c5f483b7af79cbedf9a04bf3080e728f8a250757524da4",
+  "roadmap_sha256": "5a8b885aaf51c3369eccf8af3407128be244b7b9d42e8e4d0174c22ae7f2a30c",
   "phases": {
     "P00": {
       "milestone": "M0",
@@ -405,9 +405,60 @@
     },
     "P06": {
       "milestone": "M4",
-      "status": "unplanned",
-      "required_slices": [],
-      "slices": [],
+      "status": "in_progress",
+      "required_slices": [
+        "P06-S01",
+        "P06-S02",
+        "P06-S03"
+      ],
+      "slices": [
+        {
+          "id": "P06-S01",
+          "issue_number": 23,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/23",
+          "title": "[P06-S01] Isolated admin credential boundary and high-assurance ndx-ip publication/revocation/rollback",
+          "dependencies": [
+            "P05"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T09:05:34Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/23"
+          ]
+        },
+        {
+          "id": "P06-S02",
+          "issue_number": 24,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/24",
+          "title": "[P06-S02] Multi-network/cluster switching and optional durable local event history",
+          "dependencies": [
+            "P06-S01"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T09:05:36Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/24"
+          ]
+        },
+        {
+          "id": "P06-S03",
+          "issue_number": 25,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/25",
+          "title": "[P06-S03] Independent P06 verification gate, Astra 2nd-opinion security audit, tri-OS checks, and docs + wiki",
+          "dependencies": [
+            "P06-S01",
+            "P06-S02"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T09:05:37Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/25"
+          ]
+        }
+      ],
       "anomalies": []
     },
     "P07": {

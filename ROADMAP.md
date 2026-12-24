@@ -139,7 +139,10 @@
 - **Known-bad controls** —
   1. Attempt admin publication or revocation using read-only observer credentials and confirm hard rejection.
   2. Attempt a non-monotonic/backward rollback and confirm forward-only enforcement rejects it.
-- **Workslice mappings** — Roadmap-level until `P06` phase entry.
+- **Workslice mappings** —
+  - `P06-S01` -> [#23](https://github.com/ndx-au/ndx-dash/issues/23) (Isolated admin credential boundary and high-assurance `ndx-ip` publication/revocation/rollback; deps: `P05`)
+  - `P06-S02` -> [#24](https://github.com/ndx-au/ndx-dash/issues/24) (Multi-network/cluster switching and optional durable local event history; deps: `P06-S01`)
+  - `P06-S03` -> [#25](https://github.com/ndx-au/ndx-dash/issues/25) (Independent P06 verification gate, Astra 2nd-opinion security audit, tri-OS checks, and docs + wiki; deps: `P06-S01`, `P06-S02`)
 
 ### P07 — Cutover Acceptance, Profile Migration, and Commercial Invariant Qualification
 
