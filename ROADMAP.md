@@ -156,7 +156,10 @@
 - **Known-bad controls** —
   1. Run a deliberately modified `ndx-dash` build with all UI license checks stripped against an unlicensed **NDX Sentinel** operation and confirm server-side rejection.
   2. Feed a malformed or partial legacy `sentinel-dash` profile to the migrator and confirm atomic failure with zero corruption of existing files.
-- **Workslice mappings** — Roadmap-level until `P07` phase entry.
+- **Workslice mappings** —
+  - `P07-S01` -> [#26](https://github.com/ndx-au/ndx-dash/issues/26) (Legacy `sentinel-dash` profile and Ed25519 keypair migrator `ndx-dash migrate`; deps: `P06`)
+  - `P07-S02` -> [#27](https://github.com/ndx-au/ndx-dash/issues/27) (Browser/API parity suite and forked-client commercial invariant negative qualification; deps: `P07-S01`)
+  - `P07-S03` -> [#28](https://github.com/ndx-au/ndx-dash/issues/28) (Independent P07 verification gate, tri-OS checks, and M5 cutover docs + wiki; deps: `P07-S01`, `P07-S02`)
 
 ### P08 — Legacy `sentinel-dash` Retirement in `ndx-au/sentinel`
 

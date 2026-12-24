@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndx-dash",
-  "reconciled_at": "2026-12-24T09:06:06Z",
+  "reconciled_at": "2026-12-24T09:40:01Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "5a8b885aaf51c3369eccf8af3407128be244b7b9d42e8e4d0174c22ae7f2a30c",
+  "roadmap_sha256": "e8b17cfa415411ca063c3dd6e8c1dec7cf7c118b9589511091d6022613ddfd45",
   "phases": {
     "P00": {
       "milestone": "M0",
@@ -405,7 +405,7 @@
     },
     "P06": {
       "milestone": "M4",
-      "status": "in_progress",
+      "status": "complete",
       "required_slices": [
         "P06-S01",
         "P06-S02",
@@ -420,9 +420,9 @@
           "dependencies": [
             "P05"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T09:05:34Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T09:39:53Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/23"
           ]
@@ -435,9 +435,9 @@
           "dependencies": [
             "P06-S01"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T09:05:36Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T09:39:56Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/24"
           ]
@@ -451,9 +451,9 @@
             "P06-S01",
             "P06-S02"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T09:05:37Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T09:39:59Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/25"
           ]
@@ -463,9 +463,60 @@
     },
     "P07": {
       "milestone": "M5",
-      "status": "unplanned",
-      "required_slices": [],
-      "slices": [],
+      "status": "in_progress",
+      "required_slices": [
+        "P07-S01",
+        "P07-S02",
+        "P07-S03"
+      ],
+      "slices": [
+        {
+          "id": "P07-S01",
+          "issue_number": 26,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/26",
+          "title": "[P07-S01] Legacy sentinel-dash profile and Ed25519 keypair migrator (ndx-dash migrate)",
+          "dependencies": [
+            "P06"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T09:19:21Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/26"
+          ]
+        },
+        {
+          "id": "P07-S02",
+          "issue_number": 27,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/27",
+          "title": "[P07-S02] Browser/API parity suite and forked-client commercial invariant negative qualification",
+          "dependencies": [
+            "P07-S01"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T09:19:22Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/27"
+          ]
+        },
+        {
+          "id": "P07-S03",
+          "issue_number": 28,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/28",
+          "title": "[P07-S03] Independent P07 verification gate, tri-OS checks, and M5 cutover docs + wiki",
+          "dependencies": [
+            "P07-S01",
+            "P07-S02"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T09:19:24Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/28"
+          ]
+        }
+      ],
       "anomalies": []
     },
     "P08": {
