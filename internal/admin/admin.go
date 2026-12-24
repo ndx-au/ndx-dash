@@ -14,12 +14,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ndx-au/ndx-dash/internal/auth"
@@ -38,19 +40,30 @@ const (
 const (
 	HeaderAdminSPKI      = "X-NDX-Admin-SPKI"
 	HeaderAdminSignature = "X-NDX-Admin-Signature"
+	HeaderAdminNonce     = "X-NDX-Admin-Nonce"
+	HeaderAdminTimestamp = "X-NDX-Admin-Timestamp"
 )
+
+const defaultFreshnessWindow = 5 * time.Minute
 
 var (
 	ErrObserverCredential     = errors.New("observer credential cannot perform admin operations")
 	ErrSharedSPKI             = errors.New("admin credential must not share SPKI with observer")
+	ErrInvalidObserverSPKI    = errors.New("observer SPKI must be a 64-character hex SHA-256 digest")
 	ErrDemoForbidden          = errors.New("admin operations are forbidden in demo mode")
 	ErrInvalidCredential      = errors.New("invalid admin credential")
 	ErrInsecureEndpoint       = errors.New("admin endpoint must use HTTPS or loopback HTTP")
+	ErrRedirectForbidden      = errors.New("admin endpoint redirects are forbidden")
 	ErrNonMonotonicGeneration = errors.New("generation must increase strictly monotonically")
+	ErrGenerationOverflow     = errors.New("generation overflow")
 	ErrUnconfirmed            = errors.New("revocation requires explicit confirmation digest")
 	ErrNonMonotonicRollback   = errors.New("rollback generation must be strictly greater than current generation")
-	ErrTombstoneDropped       = errors.New("rollback must preserve all existing revocation tombstones")
+	ErrTombstoneDropped       = errors.New("rollback must preserve all existing revocation tombstones identically")
+	ErrDuplicateTombstone     = errors.New("duplicate or empty tombstone id")
 	ErrInvalidEnvelope        = errors.New("pre-authorized record envelope is incomplete")
+	ErrInvalidResponse        = errors.New("directory returned invalid or unaccepted admin response")
+	ErrReplay                 = errors.New("admin request nonce replayed")
+	ErrExpiredTimestamp       = errors.New("admin request timestamp outside freshness window")
 )
 
 // AdminCredential holds an isolated Ed25519 credential bound to a role and SPKI digest.
@@ -75,6 +88,31 @@ func SPKIDigest(pub ed25519.PublicKey) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// ValidateSPKIDigest validates and canonicalizes a 64-character hex SHA-256 SPKI digest.
+func ValidateSPKIDigest(raw string) (string, error) {
+	canonical := strings.ToLower(strings.TrimSpace(raw))
+	if len(canonical) != sha256.Size*2 {
+		return "", ErrInvalidObserverSPKI
+	}
+	decoded, err := hex.DecodeString(canonical)
+	if err != nil || len(decoded) != sha256.Size {
+		return "", ErrInvalidObserverSPKI
+	}
+	return canonical, nil
+}
+
+// ObserverSPKIFromKey loads a private 0700/0600 observer credential file and derives its SPKI digest.
+func ObserverSPKIFromKey(path string) (string, error) {
+	cred, err := LoadCredential(path)
+	if err != nil {
+		return "", err
+	}
+	if cred.Role != RoleObserver {
+		return "", ErrInvalidCredential
+	}
+	return ValidateSPKIDigest(cred.SPKIDigest)
+}
+
 // NewAdminCredential creates an AdminCredential with derived SPKI digest.
 func NewAdminCredential(id string, role Role, prov model.Provenance, priv ed25519.PrivateKey) (AdminCredential, error) {
 	if id == "" || len(priv) != ed25519.PrivateKeySize {
@@ -97,7 +135,7 @@ func NewAdminCredential(id string, role Role, prov model.Provenance, priv ed2551
 	}, nil
 }
 
-// SaveCredential persists an admin credential in an isolated 0700/0600 privatefile location.
+// SaveCredential persists a credential in an isolated 0700/0600 privatefile location.
 func SaveCredential(path string, cred AdminCredential) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return os.ErrInvalid
@@ -166,7 +204,7 @@ func LoadCredential(path string) (AdminCredential, error) {
 	return cred, nil
 }
 
-// RequireAdmin enforces the isolated admin credential and SPKI boundary.
+// RequireAdmin enforces the isolated admin credential and canonical SPKI boundary.
 func RequireAdmin(cred AdminCredential, observerSPKI string) error {
 	if cred.Provenance.SourceKind == model.SourceDemo {
 		return ErrDemoForbidden
@@ -191,9 +229,9 @@ func RequireAdmin(cred AdminCredential, observerSPKI string) error {
 	if cred.SPKIDigest == "" || subtle.ConstantTimeCompare([]byte(strings.ToLower(cred.SPKIDigest)), []byte(derived)) != 1 {
 		return ErrInvalidCredential
 	}
-	obs := strings.ToLower(strings.TrimSpace(observerSPKI))
-	if obs == "" {
-		return ErrSharedSPKI
+	obs, err := ValidateSPKIDigest(observerSPKI)
+	if err != nil {
+		return err
 	}
 	if subtle.ConstantTimeCompare([]byte(derived), []byte(obs)) == 1 {
 		return ErrSharedSPKI
@@ -218,7 +256,7 @@ type PublishRequest struct {
 	Now               time.Time      `json:"now"`
 }
 
-// Tombstone records a permanent revocation entry that must never be dropped on rollback.
+// Tombstone records a permanent revocation entry that must never be dropped or altered on rollback.
 type Tombstone struct {
 	TombstoneID string    `json:"tombstone_id"`
 	Generation  uint64    `json:"generation"`
@@ -229,6 +267,7 @@ type Tombstone struct {
 // RevokeRequest describes an explicitly confirmed revocation operation.
 type RevokeRequest struct {
 	Endpoint          string    `json:"endpoint"`
+	ClusterID         string    `json:"cluster_id"`
 	TargetID          string    `json:"target_id"`
 	CurrentGeneration uint64    `json:"current_generation"`
 	ConfirmDigest     string    `json:"confirm_digest"`
@@ -242,7 +281,7 @@ type ClusterState struct {
 	Tombstones []Tombstone `json:"tombstones"`
 }
 
-// RollbackRequest describes a forward-only rollback preserving all existing tombstones.
+// RollbackRequest describes a forward-only rollback preserving all existing tombstones identically.
 type RollbackRequest struct {
 	Endpoint      string       `json:"endpoint"`
 	CurrentState  ClusterState `json:"current_state"`
@@ -256,6 +295,7 @@ type RollbackRequest struct {
 // AdminResponse is returned by directory /v3/admin/* endpoints.
 type AdminResponse struct {
 	OK         bool       `json:"ok"`
+	Accepted   bool       `json:"accepted,omitempty"`
 	Action     string     `json:"action"`
 	Generation uint64     `json:"generation"`
 	Digest     string     `json:"digest,omitempty"`
@@ -266,13 +306,14 @@ type AdminResponse struct {
 type SignedAdminRequest struct {
 	Action    string          `json:"action"`
 	AdminSPKI string          `json:"admin_spki"`
+	Nonce     string          `json:"nonce"`
 	Timestamp time.Time       `json:"timestamp"`
 	Payload   json.RawMessage `json:"payload"`
 }
 
-// RevokeConfirmDigest computes the deterministic confirmation digest for revoking targetID at generation.
-func RevokeConfirmDigest(targetID string, generation uint64) string {
-	sum := sha256.Sum256([]byte(fmt.Sprintf("ndx-admin-revoke:%s:%d", targetID, generation)))
+// RevokeConfirmDigest computes the deterministic confirmation digest bound to clusterID, targetID, and generation.
+func RevokeConfirmDigest(clusterID, targetID string, generation uint64) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("ndx-admin-revoke:%s:%s:%d", clusterID, targetID, generation)))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -283,6 +324,73 @@ func VerifyAdminRequest(pub ed25519.PublicKey, body []byte, sigHeader string) bo
 		return false
 	}
 	return auth.Verify(pub, body, sig)
+}
+
+// RequestVerifier enforces Ed25519 signature, timestamp freshness window, and single-use nonce replay rejection.
+type RequestVerifier struct {
+	mu     sync.Mutex
+	seen   map[string]time.Time
+	window time.Duration
+}
+
+// NewRequestVerifier creates a verifier with the given timestamp freshness window (defaults to 5m).
+func NewRequestVerifier(window time.Duration) *RequestVerifier {
+	if window <= 0 {
+		window = defaultFreshnessWindow
+	}
+	return &RequestVerifier{
+		seen:   make(map[string]time.Time),
+		window: window,
+	}
+}
+
+// VerifyRequest validates signature, header correspondence, timestamp freshness, and single-use nonce replay.
+func (v *RequestVerifier) VerifyRequest(pub ed25519.PublicKey, body []byte, sigHeader, nonceHeader, tsHeader string, now time.Time) (SignedAdminRequest, error) {
+	if !VerifyAdminRequest(pub, body, sigHeader) {
+		return SignedAdminRequest{}, ErrInvalidCredential
+	}
+	var signed SignedAdminRequest
+	if err := json.Unmarshal(body, &signed); err != nil {
+		return SignedAdminRequest{}, err
+	}
+	if len(signed.Nonce) != 43 {
+		return SignedAdminRequest{}, ErrInvalidCredential
+	}
+	if nonceHeader != "" && !auth.Equal(signed.Nonce, strings.TrimSpace(nonceHeader)) {
+		return SignedAdminRequest{}, ErrInvalidCredential
+	}
+	if signed.Timestamp.IsZero() {
+		return SignedAdminRequest{}, ErrExpiredTimestamp
+	}
+	if tsHeader != "" {
+		parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(tsHeader))
+		if err != nil || !parsed.UTC().Equal(signed.Timestamp.UTC()) {
+			return SignedAdminRequest{}, ErrExpiredTimestamp
+		}
+	}
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	diff := now.UTC().Sub(signed.Timestamp.UTC())
+	if diff < 0 {
+		diff = -diff
+	}
+	if diff > v.window {
+		return SignedAdminRequest{}, ErrExpiredTimestamp
+	}
+
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for nonce, seenAt := range v.seen {
+		if now.UTC().Sub(seenAt) > v.window*2 {
+			delete(v.seen, nonce)
+		}
+	}
+	if _, replayed := v.seen[signed.Nonce]; replayed {
+		return SignedAdminRequest{}, ErrReplay
+	}
+	v.seen[signed.Nonce] = now.UTC()
+	return signed, nil
 }
 
 func validateEndpoint(raw string) (*url.URL, error) {
@@ -313,10 +421,18 @@ type Client struct {
 }
 
 func (c *Client) httpClient() *http.Client {
-	if c != nil && c.HTTP != nil {
-		return c.HTTP
+	noRedirect := func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
 	}
-	return &http.Client{Timeout: 15 * time.Second}
+	if c != nil && c.HTTP != nil {
+		cp := *c.HTTP
+		cp.CheckRedirect = noRedirect
+		return &cp
+	}
+	return &http.Client{
+		Timeout:       15 * time.Second,
+		CheckRedirect: noRedirect,
+	}
 }
 
 func (c *Client) postSigned(ctx context.Context, base *url.URL, path, action string, cred AdminCredential, now time.Time, payload any) (AdminResponse, error) {
@@ -327,10 +443,13 @@ func (c *Client) postSigned(ctx context.Context, base *url.URL, path, action str
 	if err != nil {
 		return AdminResponse{}, err
 	}
+	nonce := auth.Token()
+	ts := now.UTC()
 	reqBody, err := json.Marshal(SignedAdminRequest{
 		Action:    action,
 		AdminSPKI: strings.ToLower(cred.SPKIDigest),
-		Timestamp: now.UTC(),
+		Nonce:     nonce,
+		Timestamp: ts,
 		Payload:   rawPayload,
 	})
 	if err != nil {
@@ -349,12 +468,17 @@ func (c *Client) postSigned(ctx context.Context, base *url.URL, path, action str
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set(HeaderAdminSPKI, strings.ToLower(cred.SPKIDigest))
 	httpReq.Header.Set(HeaderAdminSignature, base64.StdEncoding.EncodeToString(sig))
+	httpReq.Header.Set(HeaderAdminNonce, nonce)
+	httpReq.Header.Set(HeaderAdminTimestamp, ts.Format(time.RFC3339Nano))
 
 	resp, err := c.httpClient().Do(httpReq)
 	if err != nil {
 		return AdminResponse{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return AdminResponse{}, ErrRedirectForbidden
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return AdminResponse{}, err
@@ -365,6 +489,12 @@ func (c *Client) postSigned(ctx context.Context, base *url.URL, path, action str
 	var out AdminResponse
 	if err := json.Unmarshal(body, &out); err != nil {
 		return AdminResponse{}, err
+	}
+	if !out.OK && !out.Accepted {
+		return AdminResponse{}, ErrInvalidResponse
+	}
+	if out.Action != "" && out.Action != action {
+		return AdminResponse{}, ErrInvalidResponse
 	}
 	return out, nil
 }
@@ -384,16 +514,23 @@ func (c *Client) Publish(ctx context.Context, cred AdminCredential, observerSPKI
 	if req.Envelope.Generation <= req.CurrentGeneration || req.Envelope.Generation <= req.Envelope.PrevGeneration {
 		return AdminResponse{}, ErrNonMonotonicGeneration
 	}
-	return c.postSigned(ctx, base, "/v3/admin/publish", "publish", cred, req.Now, struct {
+	res, err := c.postSigned(ctx, base, "/v3/admin/publish", "publish", cred, req.Now, struct {
 		Envelope          RecordEnvelope `json:"envelope"`
 		CurrentGeneration uint64         `json:"current_generation"`
 	}{
 		Envelope:          req.Envelope,
 		CurrentGeneration: req.CurrentGeneration,
 	})
+	if err != nil {
+		return AdminResponse{}, err
+	}
+	if res.Generation < req.Envelope.Generation {
+		return AdminResponse{}, ErrInvalidResponse
+	}
+	return res, nil
 }
 
-// Revoke requires an explicit confirmation digest, records a permanent tombstone, and submits to /v3/admin/revoke.
+// Revoke requires an explicit confirmation digest bound to clusterID/targetID/generation, records a permanent tombstone, and submits to /v3/admin/revoke.
 func (c *Client) Revoke(ctx context.Context, cred AdminCredential, observerSPKI string, req RevokeRequest) (AdminResponse, error) {
 	if err := RequireAdmin(cred, observerSPKI); err != nil {
 		return AdminResponse{}, err
@@ -402,10 +539,13 @@ func (c *Client) Revoke(ctx context.Context, cred AdminCredential, observerSPKI 
 	if err != nil {
 		return AdminResponse{}, err
 	}
-	if req.TargetID == "" || req.CurrentGeneration == 0 {
+	if req.ClusterID == "" || req.TargetID == "" || req.CurrentGeneration == 0 {
 		return AdminResponse{}, ErrUnconfirmed
 	}
-	expected := RevokeConfirmDigest(req.TargetID, req.CurrentGeneration)
+	if req.CurrentGeneration == math.MaxUint64 {
+		return AdminResponse{}, ErrGenerationOverflow
+	}
+	expected := RevokeConfirmDigest(req.ClusterID, req.TargetID, req.CurrentGeneration)
 	got := strings.ToLower(strings.TrimSpace(req.ConfirmDigest))
 	if got == "" || subtle.ConstantTimeCompare([]byte(got), []byte(expected)) != 1 {
 		return AdminResponse{}, ErrUnconfirmed
@@ -415,7 +555,7 @@ func (c *Client) Revoke(ctx context.Context, cred AdminCredential, observerSPKI 
 		now = time.Now().UTC()
 	}
 	newGen := req.CurrentGeneration + 1
-	tombSum := sha256.Sum256([]byte(fmt.Sprintf("tombstone:%s:%d", req.TargetID, newGen)))
+	tombSum := sha256.Sum256([]byte(fmt.Sprintf("tombstone:%s:%s:%d", req.ClusterID, req.TargetID, newGen)))
 	tombstone := Tombstone{
 		TombstoneID: "tomb-" + hex.EncodeToString(tombSum[:8]),
 		Generation:  newGen,
@@ -423,12 +563,14 @@ func (c *Client) Revoke(ctx context.Context, cred AdminCredential, observerSPKI 
 		RevokedAt:   now.UTC(),
 	}
 	res, err := c.postSigned(ctx, base, "/v3/admin/revoke", "revoke", cred, now, struct {
+		ClusterID         string    `json:"cluster_id"`
 		TargetID          string    `json:"target_id"`
 		CurrentGeneration uint64    `json:"current_generation"`
 		ConfirmDigest     string    `json:"confirm_digest"`
 		Reason            string    `json:"reason,omitempty"`
 		Tombstone         Tombstone `json:"tombstone"`
 	}{
+		ClusterID:         req.ClusterID,
 		TargetID:          req.TargetID,
 		CurrentGeneration: req.CurrentGeneration,
 		ConfirmDigest:     expected,
@@ -438,13 +580,17 @@ func (c *Client) Revoke(ctx context.Context, cred AdminCredential, observerSPKI 
 	if err != nil {
 		return AdminResponse{}, err
 	}
-	if res.Tombstone == nil {
-		res.Tombstone = &tombstone
+	// Never synthesize a missing tombstone locally; require directory confirmation.
+	if res.Generation < newGen || res.Tombstone == nil ||
+		res.Tombstone.TombstoneID != tombstone.TombstoneID ||
+		res.Tombstone.TargetID != req.TargetID ||
+		res.Tombstone.Generation != newGen {
+		return AdminResponse{}, ErrInvalidResponse
 	}
 	return res, nil
 }
 
-// Rollback enforces forward-only monotonic generation and strict tombstone preservation before POSTing to /v3/admin/rollback.
+// Rollback enforces forward-only monotonic generation and strict identical tombstone preservation before POSTing to /v3/admin/rollback.
 func (c *Client) Rollback(ctx context.Context, cred AdminCredential, observerSPKI string, req RollbackRequest) (AdminResponse, error) {
 	if err := RequireAdmin(cred, observerSPKI); err != nil {
 		return AdminResponse{}, err
@@ -465,22 +611,41 @@ func (c *Client) Rollback(ctx context.Context, cred AdminCredential, observerSPK
 			return AdminResponse{}, ErrNonMonotonicRollback
 		}
 	}
-	preservedByID := make(map[string]Tombstone, len(req.RollbackState.Tombstones))
-	preservedByTarget := make(map[string]bool, len(req.RollbackState.Tombstones))
-	for _, t := range req.RollbackState.Tombstones {
-		preservedByID[t.TombstoneID] = t
-		if t.TargetID != "" {
-			preservedByTarget[t.TargetID] = true
-		}
-	}
+
+	currentByID := make(map[string]Tombstone, len(req.CurrentState.Tombstones))
 	for _, existing := range req.CurrentState.Tombstones {
-		got, ok := preservedByID[existing.TombstoneID]
-		if !ok || got.TargetID != existing.TargetID || !preservedByTarget[existing.TargetID] {
+		if existing.TombstoneID == "" {
+			return AdminResponse{}, ErrDuplicateTombstone
+		}
+		if _, dup := currentByID[existing.TombstoneID]; dup {
+			return AdminResponse{}, ErrDuplicateTombstone
+		}
+		currentByID[existing.TombstoneID] = existing
+	}
+
+	rollbackByID := make(map[string]Tombstone, len(req.RollbackState.Tombstones))
+	for _, candidate := range req.RollbackState.Tombstones {
+		if candidate.TombstoneID == "" {
+			return AdminResponse{}, ErrDuplicateTombstone
+		}
+		if _, dup := rollbackByID[candidate.TombstoneID]; dup {
+			return AdminResponse{}, ErrDuplicateTombstone
+		}
+		rollbackByID[candidate.TombstoneID] = candidate
+	}
+
+	for id, existing := range currentByID {
+		got, ok := rollbackByID[id]
+		if !ok ||
+			got.TargetID != existing.TargetID ||
+			got.Generation != existing.Generation ||
+			!got.RevokedAt.UTC().Equal(existing.RevokedAt.UTC()) {
 			return AdminResponse{}, ErrTombstoneDropped
 		}
 	}
+
 	req.RollbackState.Generation = newGen
-	return c.postSigned(ctx, base, "/v3/admin/rollback", "rollback", cred, req.Now, struct {
+	res, err := c.postSigned(ctx, base, "/v3/admin/rollback", "rollback", cred, req.Now, struct {
 		TargetGeneration uint64       `json:"target_generation"`
 		NewGeneration    uint64       `json:"new_generation"`
 		CurrentState     ClusterState `json:"current_state"`
@@ -493,4 +658,11 @@ func (c *Client) Rollback(ctx context.Context, cred AdminCredential, observerSPK
 		RollbackState:    req.RollbackState,
 		Reason:           req.Reason,
 	})
+	if err != nil {
+		return AdminResponse{}, err
+	}
+	if res.Generation < newGen {
+		return AdminResponse{}, ErrInvalidResponse
+	}
+	return res, nil
 }

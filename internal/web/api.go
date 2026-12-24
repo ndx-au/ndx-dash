@@ -199,6 +199,10 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
 		}{a.activeCluster, a.target.Generation, list})
 		return
 	case "POST /api/clusters/switch":
+		if in.Generation == 0 || in.Generation != a.target.Generation {
+			http.Error(w, "Target changed", 409)
+			return
+		}
 		if in.ClusterID == "" {
 			http.Error(w, "Missing cluster_id", 400)
 			return
@@ -209,6 +213,8 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
 				http.Error(w, err.Error(), 403)
 			case errors.Is(err, app.ErrClusterNotFound):
 				http.Error(w, err.Error(), 404)
+			case errors.Is(err, errHistoryPersist):
+				http.Error(w, err.Error(), 500)
 			default:
 				http.Error(w, err.Error(), 400)
 			}
@@ -220,6 +226,10 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
 			return
 		}
 		if err := s.switchTo(a, in.Source == "demo"); err != nil {
+			if errors.Is(err, errHistoryPersist) {
+				http.Error(w, err.Error(), 500)
+				return
+			}
 			http.Error(w, err.Error(), 403)
 			return
 		}

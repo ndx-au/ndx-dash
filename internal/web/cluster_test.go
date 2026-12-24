@@ -1,8 +1,12 @@
 package web
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -106,36 +110,66 @@ func TestMultiClusterSwitchingAndEventHistory(t *testing.T) {
 	if err := json.Unmarshal([]byte(b.call("/api/clusters", "")), &listResp); err != nil {
 		t.Fatal(err)
 	}
-	if listResp.Active != "cluster-a" || len(listResp.Clusters) != 2 {
+	if listResp.Active != "cluster-a" || len(listResp.Clusters) != 2 || listResp.Generation == 0 {
 		t.Fatalf("unexpected /api/clusters: %+v", listResp)
 	}
 
-	// Topology shows Alpha peers only.
+	// Topology shows Alpha peers only, and B09 pin/snapshot cache is populated for cluster-a.
 	topoA := b.call("/api/topology", "")
 	if !strings.Contains(topoA, "alpha-client") || strings.Contains(topoA, "beta-client") {
 		t.Fatalf("expected cluster-a topology only, got %s", topoA)
 	}
+	pinA, okPinA := b.clusters.Pin()
+	if !okPinA || pinA == "" {
+		t.Fatal("expected isolated pin cache for cluster-a")
+	}
 
 	// CSRF protection on POST /api/clusters/switch.
-	badCSRF := b.request("/api/clusters/switch", `{"cluster_id":"cluster-b"}`)
+	badCSRF := b.request("/api/clusters/switch", fmt.Sprintf(`{"cluster_id":"cluster-b","generation":%d}`, b.target.Generation))
 	badCSRF.Header.Del("X-CSRF-Token")
 	b.check(badCSRF, 403)
 
-	// Record Cluster A provenance and subscription channel before switching.
-	provA := b.target
-	subDone := b.changed
+	// B07: Omitted or zero generation on POST /api/clusters/switch MUST fail closed with 409 Conflict.
+	b.check(b.request("/api/clusters/switch", `{"cluster_id":"cluster-b"}`), 409)
+	b.check(b.request("/api/clusters/switch", `{"cluster_id":"cluster-b","generation":0}`), 409)
 
-	// Switch to Cluster B.
-	b.call("/api/clusters/switch", `{"cluster_id":"cluster-b"}`)
-
-	// Prior subscription channel must be closed.
-	select {
-	case <-subDone:
-	default:
-		t.Fatal("expected prior cluster subscription to be cancelled")
+	// N06: Real streaming SSE regression test — active SSE client on Cluster A must be cancelled immediately on switch with zero cross-cluster events.
+	ts := httptest.NewServer(b.server)
+	defer ts.Close()
+	sseReq, err := http.NewRequest("GET", ts.URL+"/api/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sseReq.Host = b.host
+	sseReq.AddCookie(b.cookie)
+	sseClient := &http.Client{Timeout: 3 * time.Second}
+	sseResp, err := sseClient.Do(sseReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sseResp.Body.Close()
+	reader := bufio.NewReader(sseResp.Body)
+	// Read initial cluster-a event from SSE stream.
+	for _, prefix := range []string{"id: 1", "event: cluster", "data: {", "\n"} {
+		line, err := reader.ReadString('\n')
+		if err != nil || !strings.HasPrefix(line, prefix) {
+			t.Fatalf("unexpected SSE line %q err=%v", line, err)
+		}
 	}
 
-	// Generation must have incremented and topology isolated to Cluster B.
+	// Record Cluster A provenance before switching.
+	provA := b.target
+
+	// Switch to Cluster B with explicit current generation.
+	b.call("/api/clusters/switch", fmt.Sprintf(`{"cluster_id":"cluster-b","generation":%d}`, provA.Generation))
+
+	// Active SSE stream from Cluster A must terminate cleanly with zero Cluster B events leaked.
+	rest, err := io.ReadAll(reader)
+	if err != nil || len(rest) != 0 {
+		t.Fatalf("expected active SSE stream to close with zero cross-cluster events, got %q err=%v", string(rest), err)
+	}
+
+	// Generation must have incremented and topology + pin cache isolated to Cluster B.
 	if b.target.Generation <= provA.Generation || b.target.ProfileID != "cluster-b" {
 		t.Fatalf("expected generation bump and cluster-b provenance, got %+v (was %+v)", b.target, provA)
 	}
@@ -143,8 +177,23 @@ func TestMultiClusterSwitchingAndEventHistory(t *testing.T) {
 	if !strings.Contains(topoB, "beta-client") || strings.Contains(topoB, "alpha-client") {
 		t.Fatalf("expected cluster-b topology only, got %s", topoB)
 	}
+	pinB, okPinB := b.clusters.Pin()
+	if !okPinB || pinB == "" || pinB == pinA {
+		t.Fatal("expected distinct isolated pin cache for cluster-b")
+	}
 
-	// Late event from Cluster A must be rejected with events.ErrSource.
+	// B09: Switch back to Cluster A and verify isolated snapshot/pin round-trip.
+	b.call("/api/clusters/switch", fmt.Sprintf(`{"cluster_id":"cluster-a","generation":%d}`, b.target.Generation))
+	topoA2 := b.call("/api/topology", "")
+	if !strings.Contains(topoA2, "alpha-client") || strings.Contains(topoA2, "beta-client") {
+		t.Fatalf("expected cluster-a topology after round-trip, got %s", topoA2)
+	}
+	pinA2, _ := b.clusters.Pin()
+	if pinA2 != pinA {
+		t.Fatal("expected cluster-a pin cache restored without leakage")
+	}
+
+	// Late event from Cluster A's earlier generation must be rejected with events.ErrSource.
 	if err := b.bus.Publish(events.Event{
 		Provenance: provA,
 		Topic:      "snapshot",
@@ -154,8 +203,8 @@ func TestMultiClusterSwitchingAndEventHistory(t *testing.T) {
 		t.Fatalf("expected ErrSource for late cluster-a event, got %v", err)
 	}
 
-	// Stale generation POST from Cluster A must return 409.
-	staleReq := b.request("/api/clusters/switch", `{"cluster_id":"cluster-a","generation":1}`)
+	// Stale generation POST from earlier generation must return 409.
+	staleReq := b.request("/api/clusters/switch", fmt.Sprintf(`{"cluster_id":"cluster-b","generation":%d}`, provA.Generation))
 	b.check(staleReq, 409)
 
 	// Durable event history must persist across reload with 0600 perms and isolate by ProfileID.
@@ -168,13 +217,19 @@ func TestMultiClusterSwitchingAndEventHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	evA, err := reloaded.Load("cluster-a", 10)
-	if err != nil || len(evA) != 1 {
-		t.Fatalf("expected 1 isolated event for cluster-a, got %+v %v", evA, err)
+	if err != nil || len(evA) != 2 {
+		t.Fatalf("expected 2 isolated events for cluster-a, got %+v %v", evA, err)
 	}
 	evB, err := reloaded.Load("cluster-b", 10)
 	if err != nil || len(evB) != 1 {
 		t.Fatalf("expected 1 isolated event for cluster-b, got %+v %v", evB, err)
 	}
+
+	// B08: Failed durable history write must surface loudly as HTTP 500 rather than being silently ignored.
+	if err := os.Chmod(histPath, 0644); err != nil {
+		t.Fatal(err)
+	}
+	b.check(b.request("/api/clusters/switch", fmt.Sprintf(`{"cluster_id":"cluster-b","generation":%d}`, b.target.Generation)), 500)
 
 	// --event-log must be rejected when --demo is set.
 	if err := Run([]string{"--demo", "--event-log", histPath}); err == nil {

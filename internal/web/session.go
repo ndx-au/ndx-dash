@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -18,6 +19,8 @@ import (
 	"github.com/ndx-au/ndx-dash/internal/providers/demo"
 	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
 )
+
+var errHistoryPersist = errors.New("event history persistence failed")
 
 type session struct {
 	reviewed      map[string]m.ApprovalRequest
@@ -71,15 +74,23 @@ func (s *server) switchCluster(a *session, clusterID string) error {
 	}
 	var src console.Source
 	var original m.Provenance
+	var cachedObs ndxip.Observation
+	var pinData string
 	if target.BundlePath != "" && target.PinPath != "" {
 		src = console.Source{Bundle: target.BundlePath, Pin: target.PinPath}
 		o, err := src.Read(nil)
 		if err != nil {
 			return errors.New("Supply a valid public bundle-*.ndx and independent pin.json. Never use state.json or private keys.")
 		}
+		rawPin, err := os.ReadFile(target.PinPath)
+		if err != nil {
+			return err
+		}
 		original = o.Provenance
+		cachedObs = o
+		pinData = string(rawPin)
 	} else {
-		original = target.Provenance
+		return app.ErrUnsupportedCluster
 	}
 	a.clusters.SyncGeneration(a.target.Generation)
 	c, p, err := a.clusters.Switch(clusterID)
@@ -97,13 +108,18 @@ func (s *server) switchCluster(a *session, clusterID string) error {
 	a.timeline = nil
 	a.reviewed = nil
 	a.last = m.ApprovalDecision{}
+	cachedObs.Provenance = p
+	_ = a.clusters.SetSnapshot(p, cachedObs)
+	_ = a.clusters.SetPin(p, pinData)
 	if s.history != nil && p.SourceKind != m.SourceDemo {
-		_ = s.history.Append(events.Event{
+		if err := s.history.Append(events.Event{
 			Topic:      "cluster",
 			Payload:    c.ID,
 			Provenance: p,
 			Timestamp:  time.Now().UTC(),
-		})
+		}); err != nil {
+			return fmt.Errorf("%w: %v", errHistoryPersist, err)
+		}
 	}
 	return nil
 }
@@ -164,7 +180,9 @@ func (s *server) switchTo(a *session, practice bool) error {
 	a.last = m.ApprovalDecision{}
 	ev := events.Event{Topic: "source", Payload: "changed", Provenance: p, Timestamp: time.Now()}
 	if s.history != nil && p.SourceKind != m.SourceDemo {
-		_ = s.history.Append(ev)
+		if err := s.history.Append(ev); err != nil {
+			return fmt.Errorf("%w: %v", errHistoryPersist, err)
+		}
 	}
 	return a.bus.Publish(ev)
 }
@@ -173,11 +191,21 @@ func (a *session) read(q *m.Query) (ndxip.Observation, error) {
 	if a.source.Demo == nil && a.source.Bundle == "" {
 		return m.Observe(a.target, time.Now(), m.Topology{}), nil
 	}
+	if q == nil && a.clusters != nil && a.activeCluster != "" {
+		if cached, ok := a.clusters.Snapshot(); ok {
+			if obs, ok := cached.(ndxip.Observation); ok && obs.Provenance == a.target {
+				return obs, nil
+			}
+		}
+	}
 	o, err := a.source.Read(q)
 	if err != nil || o.Provenance != a.original {
 		return ndxip.Observation{}, events.ErrSource
 	}
 	o.Provenance = a.target
+	if q == nil && a.clusters != nil && a.activeCluster != "" {
+		_ = a.clusters.SetSnapshot(a.target, o)
+	}
 	return o, nil
 }
 

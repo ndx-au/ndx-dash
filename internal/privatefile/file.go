@@ -119,7 +119,7 @@ func (d Dir) Append(name string, data []byte) error {
 		return os.ErrInvalid
 	}
 	fd := int(d.Fd())
-	n, err := unix.Openat(fd, name, unix.O_WRONLY|unix.O_APPEND|unix.O_CREAT|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0600)
+	n, err := unix.Openat(fd, name, unix.O_WRONLY|unix.O_APPEND|unix.O_CREAT|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0600)
 	if err != nil {
 		return err
 	}

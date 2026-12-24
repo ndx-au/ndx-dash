@@ -15,7 +15,7 @@ import (
 
 func runAdmin(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: ndx-dash admin <publish|revoke|rollback> --admin-mode --admin-key FILE --observer-spki HEX --endpoint URL [flags]")
+		return errors.New("usage: ndx-dash admin <publish|revoke|rollback> --admin-mode --admin-key FILE (--observer-spki HEX | --observer-key FILE) --endpoint URL [flags]")
 	}
 	sub := args[0]
 	switch sub {
@@ -28,12 +28,14 @@ func runAdmin(ctx context.Context, args []string, out io.Writer) error {
 	adminMode := fs.Bool("admin-mode", false, "explicitly enable high-assurance admin mode")
 	demo := fs.Bool("demo", false, "forbidden in admin mode")
 	adminKey := fs.String("admin-key", "", "private 0600 admin credential JSON path")
-	observerSPKI := fs.String("observer-spki", "", "read-only observer SPKI hex digest (must differ from admin SPKI)")
+	observerSPKI := fs.String("observer-spki", "", "read-only observer SPKI 64-char hex digest (must differ from admin SPKI)")
+	observerKey := fs.String("observer-key", "", "optional private 0600 observer credential JSON path to derive/verify observer SPKI")
 	endpoint := fs.String("endpoint", "", "directory admin endpoint (HTTPS or loopback HTTP)")
 	structured := fs.Bool("json", false, "emit structured JSON")
 
 	var (
 		envelopePath      string
+		clusterID         string
 		currentGen        uint64
 		targetID          string
 		confirmDigest     string
@@ -48,6 +50,7 @@ func runAdmin(ctx context.Context, args []string, out io.Writer) error {
 		fs.StringVar(&envelopePath, "envelope", "", "pre-authorized record envelope JSON file")
 		fs.Uint64Var(&currentGen, "current-gen", 0, "current cluster generation")
 	case "revoke":
+		fs.StringVar(&clusterID, "cluster", "", "target cluster ID")
 		fs.StringVar(&targetID, "target", "", "target device or grant ID to revoke")
 		fs.Uint64Var(&currentGen, "current-gen", 0, "current cluster generation")
 		fs.StringVar(&confirmDigest, "confirm", "", "explicit confirmation digest")
@@ -72,9 +75,38 @@ func runAdmin(ctx context.Context, args []string, out io.Writer) error {
 	if !*adminMode {
 		return errors.New("admin operations require explicit --admin-mode")
 	}
-	if *adminKey == "" || *observerSPKI == "" || *endpoint == "" {
-		return errors.New("required flags: --admin-mode --admin-key FILE --observer-spki HEX --endpoint URL")
+	if *adminKey == "" || (*observerSPKI == "" && *observerKey == "") || *endpoint == "" {
+		return errors.New("required flags: --admin-mode --admin-key FILE (--observer-spki HEX | --observer-key FILE) --endpoint URL")
 	}
+
+	resolvedObserverSPKI := *observerSPKI
+	if *observerKey != "" {
+		absObs, err := filepath.Abs(*observerKey)
+		if err != nil {
+			return err
+		}
+		derived, err := admin.ObserverSPKIFromKey(absObs)
+		if err != nil {
+			return err
+		}
+		if resolvedObserverSPKI != "" {
+			canon, err := admin.ValidateSPKIDigest(resolvedObserverSPKI)
+			if err != nil {
+				return err
+			}
+			if canon != derived {
+				return admin.ErrInvalidObserverSPKI
+			}
+		}
+		resolvedObserverSPKI = derived
+	} else {
+		var err error
+		resolvedObserverSPKI, err = admin.ValidateSPKIDigest(resolvedObserverSPKI)
+		if err != nil {
+			return err
+		}
+	}
+
 	absKey, err := filepath.Abs(*adminKey)
 	if err != nil {
 		return err
@@ -83,7 +115,7 @@ func runAdmin(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := admin.RequireAdmin(cred, *observerSPKI); err != nil {
+	if err := admin.RequireAdmin(cred, resolvedObserverSPKI); err != nil {
 		return err
 	}
 
@@ -102,7 +134,7 @@ func runAdmin(ctx context.Context, args []string, out io.Writer) error {
 		if err := json.Unmarshal(raw, &env); err != nil {
 			return err
 		}
-		resp, err = client.Publish(ctx, cred, *observerSPKI, admin.PublishRequest{
+		resp, err = client.Publish(ctx, cred, resolvedObserverSPKI, admin.PublishRequest{
 			Endpoint:          *endpoint,
 			Envelope:          env,
 			CurrentGeneration: currentGen,
@@ -111,8 +143,9 @@ func runAdmin(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 	case "revoke":
-		resp, err = client.Revoke(ctx, cred, *observerSPKI, admin.RevokeRequest{
+		resp, err = client.Revoke(ctx, cred, resolvedObserverSPKI, admin.RevokeRequest{
 			Endpoint:          *endpoint,
+			ClusterID:         clusterID,
 			TargetID:          targetID,
 			CurrentGeneration: currentGen,
 			ConfirmDigest:     confirmDigest,
@@ -140,7 +173,7 @@ func runAdmin(ctx context.Context, args []string, out io.Writer) error {
 		if err := json.Unmarshal(rbRaw, &rbState); err != nil {
 			return err
 		}
-		resp, err = client.Rollback(ctx, cred, *observerSPKI, admin.RollbackRequest{
+		resp, err = client.Rollback(ctx, cred, resolvedObserverSPKI, admin.RollbackRequest{
 			Endpoint:      *endpoint,
 			CurrentState:  curState,
 			RollbackState: rbState,
@@ -153,13 +186,20 @@ func runAdmin(ctx context.Context, args []string, out io.Writer) error {
 		}
 	}
 
+	if !resp.OK && !resp.Accepted {
+		return admin.ErrInvalidResponse
+	}
 	if *structured {
 		return json.NewEncoder(out).Encode(resp)
 	}
+	status := "accepted"
+	if resp.OK && !resp.Accepted {
+		status = "ok"
+	}
 	if resp.Tombstone != nil {
-		_, err = fmt.Fprintf(out, "admin %s ok · generation %d · tombstone %s (%s)\n", resp.Action, resp.Generation, resp.Tombstone.TombstoneID, resp.Tombstone.TargetID)
+		_, err = fmt.Fprintf(out, "admin %s %s · verified generation %d · tombstone %s (%s)\n", resp.Action, status, resp.Generation, resp.Tombstone.TombstoneID, resp.Tombstone.TargetID)
 		return err
 	}
-	_, err = fmt.Fprintf(out, "admin %s ok · generation %d\n", resp.Action, resp.Generation)
+	_, err = fmt.Fprintf(out, "admin %s %s · verified generation %d\n", resp.Action, status, resp.Generation)
 	return err
 }

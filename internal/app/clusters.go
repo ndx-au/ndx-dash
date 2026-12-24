@@ -14,9 +14,11 @@ import (
 )
 
 var (
-	ErrClusterNotFound  = errors.New("cluster not found")
-	ErrClusterInvalid   = errors.New("invalid cluster configuration")
-	ErrClusterDuplicate = errors.New("duplicate cluster id")
+	ErrClusterNotFound    = errors.New("cluster not found")
+	ErrClusterInvalid     = errors.New("invalid cluster configuration")
+	ErrClusterDuplicate   = errors.New("duplicate cluster id")
+	ErrDuplicateProfile   = errors.New("duplicate cluster profile id")
+	ErrUnsupportedCluster = errors.New("cluster requires offline bundle and pin")
 )
 
 // Cluster describes a configured network/cluster target for multi-cluster switching.
@@ -35,6 +37,7 @@ type ClusterRegistry struct {
 	mu         sync.RWMutex
 	order      []string
 	clusters   map[string]Cluster
+	byProfile  map[string]string
 	activeID   string
 	activeProv model.Provenance
 	generation uint64
@@ -51,6 +54,7 @@ func NewClusterRegistry(bus *events.Bus, initial ...Cluster) (*ClusterRegistry, 
 	}
 	r := &ClusterRegistry{
 		clusters:  make(map[string]Cluster),
+		byProfile: make(map[string]string),
 		bus:       bus,
 		changed:   make(chan struct{}),
 		snapshots: make(map[string]any),
@@ -119,8 +123,12 @@ func (r *ClusterRegistry) Add(c Cluster) error {
 	if _, exists := r.clusters[c.ID]; exists {
 		return ErrClusterDuplicate
 	}
+	if _, exists := r.byProfile[c.Provenance.ProfileID]; exists {
+		return ErrDuplicateProfile
+	}
 	r.order = append(r.order, c.ID)
 	r.clusters[c.ID] = c
+	r.byProfile[c.Provenance.ProfileID] = c.ID
 	return nil
 }
 

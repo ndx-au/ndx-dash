@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -41,15 +42,24 @@ func testLiveProv() model.Provenance {
 
 func TestCredentialStorageAndBoundary(t *testing.T) {
 	_, adminPriv, adminSPKI := testKeypair(t)
-	_, _, observerSPKI := testKeypair(t)
+	_, obsPriv, observerSPKI := testKeypair(t)
 
 	cred, err := NewAdminCredential("admin-1", RoleAdmin, testLiveProv(), adminPriv)
 	if err != nil {
 		t.Fatal(err)
 	}
+	obsCred, err := NewAdminCredential("obs-1", RoleObserver, testLiveProv(), obsPriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	dir := filepath.Join(t.TempDir(), "admin-creds")
 	credPath := filepath.Join(dir, "admin.json")
+	obsPath := filepath.Join(dir, "observer.json")
 	if err := SaveCredential(credPath, cred); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveCredential(obsPath, obsCred); err != nil {
 		t.Fatal(err)
 	}
 	stDir, err := os.Stat(dir)
@@ -68,8 +78,19 @@ func TestCredentialStorageAndBoundary(t *testing.T) {
 	if loaded.SPKIDigest != adminSPKI || loaded.Role != RoleAdmin {
 		t.Fatalf("unexpected loaded credential: %+v", loaded)
 	}
-	if err := RequireAdmin(loaded, observerSPKI); err != nil {
+	derivedObsSPKI, err := ObserverSPKIFromKey(obsPath)
+	if err != nil || derivedObsSPKI != observerSPKI {
+		t.Fatalf("ObserverSPKIFromKey failed: %q %v", derivedObsSPKI, err)
+	}
+	if err := RequireAdmin(loaded, derivedObsSPKI); err != nil {
 		t.Fatalf("expected valid admin credential, got %v", err)
+	}
+
+	// B01: malformed or empty observer SPKI must fail closed with ErrInvalidObserverSPKI.
+	for _, badSPKI := range []string{"", "not-hex", "deadbeef", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"} {
+		if err := RequireAdmin(loaded, badSPKI); !errors.Is(err, ErrInvalidObserverSPKI) {
+			t.Fatalf("expected ErrInvalidObserverSPKI for %q, got %v", badSPKI, err)
+		}
 	}
 
 	// Known-bad: world-readable permissions rejected.
@@ -100,30 +121,36 @@ func TestAdminPublishRevokeRollbackAndControls(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	verifier := NewRequestVerifier(5 * time.Minute)
 	var calls int
 	var lastAction string
 	var lastBody []byte
-	var lastSig string
+	var lastSig, lastNonce, lastTS string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			http.Error(w, "read failed", 400)
 			return
 		}
-		sig := r.Header.Get(HeaderAdminSignature)
-		if r.Header.Get(HeaderAdminSPKI) != adminSPKI || !VerifyAdminRequest(adminPub, body, sig) {
-			http.Error(w, "invalid admin signature", 403)
+		if r.Header.Get(HeaderAdminSPKI) != adminSPKI {
+			http.Error(w, "spki mismatch", 403)
 			return
 		}
-		var signed SignedAdminRequest
-		if err := json.Unmarshal(body, &signed); err != nil {
-			http.Error(w, "bad json", 400)
+		sig := r.Header.Get(HeaderAdminSignature)
+		nonce := r.Header.Get(HeaderAdminNonce)
+		tsHdr := r.Header.Get(HeaderAdminTimestamp)
+		signed, err := verifier.VerifyRequest(adminPub, body, sig, nonce, tsHdr, now)
+		if err != nil {
+			http.Error(w, err.Error(), 403)
 			return
 		}
 		calls++
 		lastAction = signed.Action
 		lastBody = body
 		lastSig = sig
+		lastNonce = nonce
+		lastTS = tsHdr
 
 		switch r.URL.Path {
 		case "/v3/admin/publish":
@@ -131,20 +158,20 @@ func TestAdminPublishRevokeRollbackAndControls(t *testing.T) {
 				Envelope RecordEnvelope `json:"envelope"`
 			}
 			_ = json.Unmarshal(signed.Payload, &p)
-			_ = json.NewEncoder(w).Encode(AdminResponse{OK: true, Action: "publish", Generation: p.Envelope.Generation})
+			_ = json.NewEncoder(w).Encode(AdminResponse{OK: true, Accepted: true, Action: "publish", Generation: p.Envelope.Generation})
 		case "/v3/admin/revoke":
 			var p struct {
 				Tombstone Tombstone `json:"tombstone"`
 			}
 			_ = json.Unmarshal(signed.Payload, &p)
-			_ = json.NewEncoder(w).Encode(AdminResponse{OK: true, Action: "revoke", Generation: p.Tombstone.Generation, Tombstone: &p.Tombstone})
+			_ = json.NewEncoder(w).Encode(AdminResponse{OK: true, Accepted: true, Action: "revoke", Generation: p.Tombstone.Generation, Tombstone: &p.Tombstone})
 		case "/v3/admin/rollback":
 			var p struct {
 				NewGeneration uint64       `json:"new_generation"`
 				RollbackState ClusterState `json:"rollback_state"`
 			}
 			_ = json.Unmarshal(signed.Payload, &p)
-			_ = json.NewEncoder(w).Encode(AdminResponse{OK: true, Action: "rollback", Generation: p.NewGeneration})
+			_ = json.NewEncoder(w).Encode(AdminResponse{OK: true, Accepted: true, Action: "rollback", Generation: p.NewGeneration})
 		default:
 			http.NotFound(w, r)
 		}
@@ -153,7 +180,6 @@ func TestAdminPublishRevokeRollbackAndControls(t *testing.T) {
 
 	client := &Client{HTTP: ts.Client()}
 	ctx := context.Background()
-	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
 
 	// 1. Happy path: Publish
 	pubReq := PublishRequest{
@@ -172,14 +198,25 @@ func TestAdminPublishRevokeRollbackAndControls(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Publish failed: %v", err)
 	}
-	if !pubResp.OK || pubResp.Generation != 11 || lastAction != "publish" || !VerifyAdminRequest(adminPub, lastBody, lastSig) {
+	if !pubResp.OK || pubResp.Generation != 11 || lastAction != "publish" {
 		t.Fatalf("unexpected Publish response: %+v", pubResp)
 	}
 
-	// 2. Happy path: Revoke with explicit confirmation digest
-	confirm := RevokeConfirmDigest("device-laptop", 11)
+	// B02: Replay of the exact same signed request nonce must fail with ErrReplay.
+	if _, err := verifier.VerifyRequest(adminPub, lastBody, lastSig, lastNonce, lastTS, now); !errors.Is(err, ErrReplay) {
+		t.Fatalf("expected ErrReplay on replayed nonce, got %v", err)
+	}
+	// B02: Expired timestamp outside ±5m window must fail with ErrExpiredTimestamp.
+	expiredVerifier := NewRequestVerifier(5 * time.Minute)
+	if _, err := expiredVerifier.VerifyRequest(adminPub, lastBody, lastSig, lastNonce, lastTS, now.Add(10*time.Minute)); !errors.Is(err, ErrExpiredTimestamp) {
+		t.Fatalf("expected ErrExpiredTimestamp, got %v", err)
+	}
+
+	// 2. Happy path: Revoke with explicit confirmation digest bound to clusterID + targetID + generation
+	confirm := RevokeConfirmDigest("mesh-alpha", "device-laptop", 11)
 	revResp, err := client.Revoke(ctx, adminCred, observerSPKI, RevokeRequest{
 		Endpoint:          ts.URL,
+		ClusterID:         "mesh-alpha",
 		TargetID:          "device-laptop",
 		CurrentGeneration: 11,
 		ConfirmDigest:     confirm,
@@ -194,7 +231,7 @@ func TestAdminPublishRevokeRollbackAndControls(t *testing.T) {
 	}
 	tomb := *revResp.Tombstone
 
-	// 3. Happy path: Forward-only Rollback preserving all tombstones
+	// 3. Happy path: Forward-only Rollback preserving all tombstones identically
 	rbResp, err := client.Rollback(ctx, adminCred, observerSPKI, RollbackRequest{
 		Endpoint:      ts.URL,
 		TargetGen:     10,
@@ -218,13 +255,13 @@ func TestAdminPublishRevokeRollbackAndControls(t *testing.T) {
 		t.Fatalf("expected ErrObserverCredential on publish, got %v", err)
 	}
 	if _, err := client.Revoke(ctx, obsCred, observerSPKI, RevokeRequest{
-		Endpoint: ts.URL, TargetID: "device-laptop", CurrentGeneration: 11, ConfirmDigest: confirm,
+		Endpoint: ts.URL, ClusterID: "mesh-alpha", TargetID: "device-laptop", CurrentGeneration: 11, ConfirmDigest: confirm,
 	}); !errors.Is(err, ErrObserverCredential) {
 		t.Fatalf("expected ErrObserverCredential on revoke, got %v", err)
 	}
 	if _, err := client.Rollback(ctx, obsCred, observerSPKI, RollbackRequest{
 		Endpoint: ts.URL, TargetGen: 10, NewGeneration: 13,
-		CurrentState: ClusterState{Generation: 12, Tombstones: []Tombstone{tomb}},
+		CurrentState:  ClusterState{Generation: 12, Tombstones: []Tombstone{tomb}},
 		RollbackState: ClusterState{Generation: 13, Tombstones: []Tombstone{tomb}},
 	}); !errors.Is(err, ErrObserverCredential) {
 		t.Fatalf("expected ErrObserverCredential on rollback, got %v", err)
@@ -235,16 +272,24 @@ func TestAdminPublishRevokeRollbackAndControls(t *testing.T) {
 		t.Fatalf("expected ErrSharedSPKI, got %v", err)
 	}
 
-	// Known-bad 3: Unconfirmed revocation -> ErrUnconfirmed
+	// Known-bad 3: Unconfirmed / wrong-cluster revocation -> ErrUnconfirmed
 	if _, err := client.Revoke(ctx, adminCred, observerSPKI, RevokeRequest{
-		Endpoint: ts.URL, TargetID: "device-laptop", CurrentGeneration: 11, ConfirmDigest: "",
+		Endpoint: ts.URL, ClusterID: "mesh-alpha", TargetID: "device-laptop", CurrentGeneration: 11, ConfirmDigest: "",
 	}); !errors.Is(err, ErrUnconfirmed) {
 		t.Fatalf("expected ErrUnconfirmed on empty digest, got %v", err)
 	}
 	if _, err := client.Revoke(ctx, adminCred, observerSPKI, RevokeRequest{
-		Endpoint: ts.URL, TargetID: "device-laptop", CurrentGeneration: 11, ConfirmDigest: "deadbeef",
+		Endpoint: ts.URL, ClusterID: "mesh-beta", TargetID: "device-laptop", CurrentGeneration: 11, ConfirmDigest: confirm,
 	}); !errors.Is(err, ErrUnconfirmed) {
-		t.Fatalf("expected ErrUnconfirmed on mismatched digest, got %v", err)
+		t.Fatalf("expected ErrUnconfirmed on cluster mismatch, got %v", err)
+	}
+
+	// N01: Generation overflow guard on Revoke (math.MaxUint64 -> ErrGenerationOverflow).
+	if _, err := client.Revoke(ctx, adminCred, observerSPKI, RevokeRequest{
+		Endpoint: ts.URL, ClusterID: "mesh-alpha", TargetID: "device-laptop", CurrentGeneration: math.MaxUint64,
+		ConfirmDigest: RevokeConfirmDigest("mesh-alpha", "device-laptop", math.MaxUint64),
+	}); !errors.Is(err, ErrGenerationOverflow) {
+		t.Fatalf("expected ErrGenerationOverflow, got %v", err)
 	}
 
 	// Known-bad 4: Backward/equal-generation rollback -> ErrNonMonotonicRollback
@@ -258,13 +303,45 @@ func TestAdminPublishRevokeRollbackAndControls(t *testing.T) {
 		}
 	}
 
-	// Known-bad 5: Rollback attempting to drop/resurrect a revoked tombstone -> ErrTombstoneDropped
+	// Known-bad 5 & B04: Rollback dropping tombstone, altering tombstone generation/timestamp, or containing duplicates
 	if _, err := client.Rollback(ctx, adminCred, observerSPKI, RollbackRequest{
 		Endpoint: ts.URL, TargetGen: 10, NewGeneration: 14,
 		CurrentState:  ClusterState{Generation: 12, Tombstones: []Tombstone{tomb}},
 		RollbackState: ClusterState{Generation: 14, Tombstones: nil},
 	}); !errors.Is(err, ErrTombstoneDropped) {
 		t.Fatalf("expected ErrTombstoneDropped, got %v", err)
+	}
+	alteredGen := tomb
+	alteredGen.Generation = 99
+	if _, err := client.Rollback(ctx, adminCred, observerSPKI, RollbackRequest{
+		Endpoint: ts.URL, TargetGen: 10, NewGeneration: 14,
+		CurrentState:  ClusterState{Generation: 12, Tombstones: []Tombstone{tomb}},
+		RollbackState: ClusterState{Generation: 14, Tombstones: []Tombstone{alteredGen}},
+	}); !errors.Is(err, ErrTombstoneDropped) {
+		t.Fatalf("expected ErrTombstoneDropped on altered generation, got %v", err)
+	}
+	alteredTime := tomb
+	alteredTime.RevokedAt = tomb.RevokedAt.Add(time.Minute)
+	if _, err := client.Rollback(ctx, adminCred, observerSPKI, RollbackRequest{
+		Endpoint: ts.URL, TargetGen: 10, NewGeneration: 14,
+		CurrentState:  ClusterState{Generation: 12, Tombstones: []Tombstone{tomb}},
+		RollbackState: ClusterState{Generation: 14, Tombstones: []Tombstone{alteredTime}},
+	}); !errors.Is(err, ErrTombstoneDropped) {
+		t.Fatalf("expected ErrTombstoneDropped on altered timestamp, got %v", err)
+	}
+	if _, err := client.Rollback(ctx, adminCred, observerSPKI, RollbackRequest{
+		Endpoint: ts.URL, TargetGen: 10, NewGeneration: 14,
+		CurrentState:  ClusterState{Generation: 12, Tombstones: []Tombstone{tomb, tomb}},
+		RollbackState: ClusterState{Generation: 14, Tombstones: []Tombstone{tomb}},
+	}); !errors.Is(err, ErrDuplicateTombstone) {
+		t.Fatalf("expected ErrDuplicateTombstone on duplicate current tombstone, got %v", err)
+	}
+	if _, err := client.Rollback(ctx, adminCred, observerSPKI, RollbackRequest{
+		Endpoint: ts.URL, TargetGen: 10, NewGeneration: 14,
+		CurrentState:  ClusterState{Generation: 12, Tombstones: []Tombstone{tomb}},
+		RollbackState: ClusterState{Generation: 14, Tombstones: []Tombstone{tomb, tomb}},
+	}); !errors.Is(err, ErrDuplicateTombstone) {
+		t.Fatalf("expected ErrDuplicateTombstone on duplicate rollback tombstone, got %v", err)
 	}
 
 	// Additional controls: Demo provenance rejected, non-HTTPS remote URL rejected.
@@ -279,5 +356,72 @@ func TestAdminPublishRevokeRollbackAndControls(t *testing.T) {
 
 	if calls != beforeBad {
 		t.Fatalf("known-bad controls must fail closed before network I/O: calls %d != %d", calls, beforeBad)
+	}
+}
+
+func TestAdminRedirectAndResponseValidation(t *testing.T) {
+	_, adminPriv, _ := testKeypair(t)
+	_, _, observerSPKI := testKeypair(t)
+	adminCred, err := NewAdminCredential("admin-ops", RoleAdmin, testLiveProv(), adminPriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+
+	// B03: Redirects must fail closed without following Location.
+	redirectHit := false
+	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirectHit = true
+		w.WriteHeader(200)
+	}))
+	defer sink.Close()
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, sink.URL+"/v3/admin/publish", http.StatusFound)
+	}))
+	defer redirector.Close()
+
+	client := &Client{HTTP: redirector.Client()}
+	_, err = client.Publish(context.Background(), adminCred, observerSPKI, PublishRequest{
+		Endpoint: redirector.URL, CurrentGeneration: 1, Now: now,
+		Envelope: RecordEnvelope{NetworkID: "m", Generation: 2, PrevGeneration: 1, Payload: []byte("{}"), PreAuthSig: []byte("sig")},
+	})
+	if !errors.Is(err, ErrRedirectForbidden) || redirectHit {
+		t.Fatalf("expected ErrRedirectForbidden with zero sink hits, got err=%v hit=%v", err, redirectHit)
+	}
+
+	// B05: Unaccepted response, lower generation, or omitted tombstone on Revoke must fail closed with ErrInvalidResponse.
+	badRespSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v3/admin/publish":
+			_ = json.NewEncoder(w).Encode(AdminResponse{OK: false, Accepted: false, Action: "publish", Generation: 2})
+		case "/v3/admin/revoke":
+			// Directory omits Tombstone -> client must NOT synthesize it!
+			_ = json.NewEncoder(w).Encode(AdminResponse{OK: true, Accepted: true, Action: "revoke", Generation: 12, Tombstone: nil})
+		case "/v3/admin/rollback":
+			// Directory returns generation < requested newGen
+			_ = json.NewEncoder(w).Encode(AdminResponse{OK: true, Accepted: true, Action: "rollback", Generation: 10})
+		}
+	}))
+	defer badRespSrv.Close()
+
+	badClient := &Client{HTTP: badRespSrv.Client()}
+	if _, err := badClient.Publish(context.Background(), adminCred, observerSPKI, PublishRequest{
+		Endpoint: badRespSrv.URL, CurrentGeneration: 1, Now: now,
+		Envelope: RecordEnvelope{NetworkID: "m", Generation: 2, PrevGeneration: 1, Payload: []byte("{}"), PreAuthSig: []byte("sig")},
+	}); !errors.Is(err, ErrInvalidResponse) {
+		t.Fatalf("expected ErrInvalidResponse on OK=false publish, got %v", err)
+	}
+	if _, err := badClient.Revoke(context.Background(), adminCred, observerSPKI, RevokeRequest{
+		Endpoint: badRespSrv.URL, ClusterID: "m", TargetID: "dev-1", CurrentGeneration: 11,
+		ConfirmDigest: RevokeConfirmDigest("m", "dev-1", 11), Now: now,
+	}); !errors.Is(err, ErrInvalidResponse) {
+		t.Fatalf("expected ErrInvalidResponse when directory omits tombstone, got %v", err)
+	}
+	if _, err := badClient.Rollback(context.Background(), adminCred, observerSPKI, RollbackRequest{
+		Endpoint: badRespSrv.URL, TargetGen: 10, NewGeneration: 15,
+		CurrentState: ClusterState{Generation: 12}, RollbackState: ClusterState{Generation: 15}, Now: now,
+	}); !errors.Is(err, ErrInvalidResponse) {
+		t.Fatalf("expected ErrInvalidResponse when directory returns lower generation, got %v", err)
 	}
 }

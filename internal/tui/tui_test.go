@@ -265,5 +265,54 @@ func TestMultiClusterSwitching(t *testing.T) {
 		if !strings.Contains(vNoHints, "[Beta]") || strings.Contains(vNoHints, "Press ?") {
 			t.Fatalf("unexpected hints-off view:\n%s", vNoHints)
 		}
+
+		// B09: Verify per-cluster isolated Snapshot and Pin caches across Beta -> Alpha round-trip.
+		pinB, okPinB := a.clusters.Pin()
+		snapB, okSnapB := a.clusters.Snapshot()
+		if !okPinB || pinB == "" || !okSnapB {
+			t.Fatalf("expected isolated Beta snapshot & pin cache, got pin=%v snap=%v", okPinB, okSnapB)
+		}
+		key(a, "c") // Back to Alpha
+		pinA, okPinA := a.clusters.Pin()
+		snapA, okSnapA := a.clusters.Snapshot()
+		if !okPinA || !okSnapA || pinA == pinB || snapA == nil || snapB == nil {
+			t.Fatalf("expected distinct isolated Alpha snapshot & pin cache")
+		}
+	}
+}
+
+func TestMultiClusterSwitchFailureZeroesObservation(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	cA := makeTUICluster(t, "cluster-a", "Alpha", "alpha-edge", "alpha-db")
+	cB := app.Cluster{
+		ID:         "cluster-b",
+		Name:       "BrokenBeta",
+		Kind:       "offline",
+		BundlePath: filepath.Join(t.TempDir(), "bundle-missing.ndx"),
+		PinPath:    filepath.Join(t.TempDir(), "pin.json"),
+		Provenance: model.Provenance{SourceKind: model.SourceOffline, ProfileID: "cluster-b", InstanceID: "BrokenBeta", Generation: 1},
+	}
+
+	a, err := New(console.Source{}, Options{Clusters: []app.Cluster{cA, cB}, ASCII: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	key(a, "2") // Peers view
+	if !strings.Contains(a.View(), "alpha-edge") {
+		t.Fatalf("expected alpha-edge before switch:\n%s", a.View())
+	}
+
+	// B06: Switch to broken Cluster B -> ZERO Cluster A peers/data may survive!
+	key(a, "c")
+	v := a.View()
+	if len(a.obs.Value.Peers) != 0 || len(a.obs.Value.Edges) != 0 || a.obs.Freshness != model.Unknown || a.obs.Verification != model.Failed || a.obs.Provenance.ProfileID != "cluster-b" {
+		t.Fatalf("expected zeroed failed observation for cluster-b, got %+v", a.obs)
+	}
+	if strings.Contains(v, "alpha-edge") || strings.Contains(v, "alpha-db") {
+		t.Fatalf("cross-cluster contamination detected after failed switch:\n%s", v)
+	}
+	if !strings.Contains(v, "Refresh failed") || !strings.Contains(v, "[BrokenBeta]") {
+		t.Fatalf("expected explicit refresh error and destination cluster badge:\n%s", v)
 	}
 }

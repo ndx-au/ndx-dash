@@ -97,4 +97,14 @@ func TestClusterRegistrySwitchingAndIsolation(t *testing.T) {
 	if c.ID != "cluster-a" || provA2.Generation <= provB.Generation {
 		t.Fatalf("unexpected Next result: %+v %+v", c, provA2)
 	}
+
+	// N05: Duplicate ProfileID across distinct cluster IDs must be rejected with ErrDuplicateProfile.
+	if err := reg.Add(Cluster{
+		ID:         "cluster-c",
+		Name:       "Gamma",
+		Kind:       "ndxip",
+		Provenance: model.Provenance{SourceKind: model.SourceLive, ProfileID: "cluster-a", InstanceID: "gamma-1", Generation: 1},
+	}); !errors.Is(err, ErrDuplicateProfile) {
+		t.Fatalf("expected ErrDuplicateProfile, got %v", err)
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ndx-au/ndx-dash/internal/model"
+	"golang.org/x/sys/unix"
 )
 
 func TestHistoryStorePersistenceAndIsolation(t *testing.T) {
@@ -79,5 +80,18 @@ func TestHistoryStorePersistenceAndIsolation(t *testing.T) {
 	}
 	if err := linkStore.Append(Event{ID: 6, Provenance: provA, Topic: "snapshot", Payload: "x", Timestamp: now}); err == nil {
 		t.Fatal("expected symlink append to fail")
+	}
+
+	// Known-bad (N03): FIFO must fail immediately without blocking due to O_NONBLOCK + mode check.
+	fifoPath := filepath.Join(dir, "events.fifo")
+	if err := unix.Mkfifo(fifoPath, 0600); err != nil {
+		t.Fatal(err)
+	}
+	fifoStore, err := OpenHistory(fifoPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fifoStore.Append(Event{ID: 7, Provenance: provA, Topic: "snapshot", Payload: "x", Timestamp: now}); err == nil {
+		t.Fatal("expected FIFO append to fail immediately")
 	}
 }

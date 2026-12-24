@@ -75,15 +75,18 @@ func New(s console.Source, opt Options) (*Model, error) {
 		}
 		a.clusters = reg
 		a.activeCluster = c.Name
+		if c.BundlePath == "" || c.PinPath == "" {
+			return nil, app.ErrUnsupportedCluster
+		}
 		a.source = console.Source{Bundle: c.BundlePath, Pin: c.PinPath}
-		if a.source.Bundle != "" {
-			a.obs, err = a.source.Read(nil)
-			if err != nil {
-				return nil, err
-			}
-			a.obs.Provenance = p
-		} else {
-			a.obs = m.Observe(p, time.Now(), m.Topology{})
+		a.obs, err = a.source.Read(nil)
+		if err != nil {
+			return nil, err
+		}
+		a.obs.Provenance = p
+		_ = a.clusters.SetSnapshot(p, a.obs)
+		if rawPin, pinErr := os.ReadFile(c.PinPath); pinErr == nil {
+			_ = a.clusters.SetPin(p, string(rawPin))
 		}
 		return a, nil
 	}
@@ -138,9 +141,26 @@ func (a *Model) refresh() {
 	o, err := a.source.Read(a.query)
 	if err != nil {
 		a.notice = "Refresh failed: " + err.Error()
+		if a.clusters != nil {
+			_, p, _ := a.clusters.Active()
+			failed := m.Observe(p, time.Now(), m.Topology{})
+			failed.Freshness = m.Unknown
+			failed.Verification = m.Failed
+			failed.Detail = err.Error()
+			failed.Value.Admission = m.Evidence{Freshness: m.Unknown}.Explain()
+			a.obs = failed
+			return
+		}
 		a.obs.Freshness = m.Stale
 		a.obs.Value.Admission = m.Evidence{Freshness: m.Stale}.Explain()
 		return
+	}
+	if a.clusters != nil {
+		_, p, _ := a.clusters.Active()
+		o.Provenance = p
+		if a.query == nil {
+			_ = a.clusters.SetSnapshot(p, o)
+		}
 	}
 	a.obs = o
 	a.notice = ""
@@ -316,12 +336,23 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.confirm = ""
 				a.selected = 0
 				a.notice = ""
+				// Immediately clear prior cluster's observation so failed loads can never leak cross-cluster data.
+				cleared := m.Observe(p, time.Now(), m.Topology{})
+				cleared.Freshness = m.Unknown
+				cleared.Verification = m.Failed
+				cleared.Value.Admission = m.Evidence{Freshness: m.Unknown}.Explain()
+				a.obs = cleared
 				a.source = console.Source{Bundle: c.BundlePath, Pin: c.PinPath}
-				if a.source.Bundle != "" {
-					a.refresh()
-					a.obs.Provenance = p
-				} else {
-					a.obs = m.Observe(p, time.Now(), m.Topology{})
+				if c.BundlePath == "" || c.PinPath == "" {
+					a.notice = "Refresh failed: " + app.ErrUnsupportedCluster.Error()
+					a.obs.Detail = app.ErrUnsupportedCluster.Error()
+					return a, nil
+				}
+				a.refresh()
+				if a.obs.Verification != m.Failed {
+					if rawPin, pinErr := os.ReadFile(c.PinPath); pinErr == nil {
+						_ = a.clusters.SetPin(p, string(rawPin))
+					}
 				}
 			}
 		case "v", "s", "t", "x":
