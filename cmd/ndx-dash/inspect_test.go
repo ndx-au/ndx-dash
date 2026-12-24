@@ -45,6 +45,20 @@ func TestInspectCLI(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, args := range []string{"status", "peers", "events --follow", "why --from laptop --to crm --service inventory", "why --from laptop --to crm --service inventory --class 2"} {
+		cmd := exec.Command(bin, strings.Fields(args+" --bundle bundle-cli.ndx --pin pin.json --json")...)
+		cmd.Dir = dir
+		data, err := cmd.CombinedOutput()
+		if err != nil || !json.Valid(data) || !strings.Contains(string(data), "Provenance") {
+			t.Fatal(args, string(data), err)
+		}
+		if args == "status" && !strings.Contains(string(data), `"Verification":"Verified"`) {
+			t.Fatal(string(data))
+		}
+		if strings.HasPrefix(args, "why") && strings.Contains(string(data), `"Allowed":true`) == strings.Contains(args, "--class") {
+			t.Fatal(args, string(data))
+		}
+	}
 	run := func(name string, extra ...string) (string, error) {
 		cmd := exec.Command(bin, append([]string{"inspect", "--bundle", name, "--pin", "pin.json"}, extra...)...)
 		cmd.Dir = dir

@@ -41,10 +41,13 @@ func (p *Provider) emit(topic, payload string) {
 		p.bus.Publish(events.Event{Provenance: p.source, Topic: topic, Payload: payload, Timestamp: p.clock.Now()})
 	}
 }
+
+var epochStart = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
 func (p *Provider) Reset() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.clock.now = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p.clock.now = epochStart
 	p.expires = p.clock.now.Add(time.Minute)
 	p.quorum = true
 	p.revoked = false
@@ -76,10 +79,17 @@ func (p *Provider) SetQuorum(ok bool) {
 	p.emit("quorum", "changed")
 }
 func (p *Provider) Revoke() {
+	p.SetRevoked(true)
+}
+func (p *Provider) SetRevoked(on bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.revoked = true
-	p.emit("grant", "revoked")
+	p.revoked = on
+	if on {
+		p.emit("grant", "revoked")
+	} else {
+		p.emit("grant", "restored")
+	}
 }
 func (p *Provider) Companion(on bool) {
 	p.mu.Lock()
@@ -106,10 +116,16 @@ func (p *Provider) Topology() m.Observation[m.Topology] {
 		Peers:      []m.Peer{{ID: "laptop", SiteID: "hq"}, {ID: "crm", SiteID: "hq"}},
 		Edges:      []m.GrantEdge{{From: "laptop", To: "crm", Service: "https", Revoked: p.revoked}},
 		DNS:        []m.DNSRecord{{Name: "crm.example", Target: "crm"}},
-		Expiry:     []m.ExpiryItem{{Name: "RelayGrant", Expires: p.expires}},
-		Quorum:     q,
-		Services:   []m.Service{{Provider: "crm", Name: "https", Port: 443}},
+		Expiry: []m.ExpiryItem{
+			{Name: "RelayGrant", Expires: p.expires},
+			{Name: "ServiceGrant", Expires: epochStart.Add(24 * time.Hour)},
+			{Name: "SiteAuthorityCert", Expires: epochStart.Add(30 * 24 * time.Hour)},
+			{Name: "Trust anchor", Expires: epochStart.Add(365 * 24 * time.Hour)},
+		},
+		Quorum:   q,
+		Services: []m.Service{{Provider: "crm", Name: "https", Port: 443}},
 	})
+	o.SnapshotAge = p.clock.now.Sub(epochStart)
 	if p.stale {
 		o.Freshness = m.Stale
 	}
@@ -206,4 +222,15 @@ func (p *Provider) Decide(d m.ApprovalDecision) (m.Observation[m.ApprovalDecisio
 	d.Banner = m.DemoBanner
 	p.emit("decision", d.ID)
 	return observe(p, d), nil
+}
+
+// Explain uses the same synthetic grant and clock as Topology.
+func (p *Provider) Explain(q m.Query) m.Observation[m.Topology] {
+	o := p.Topology()
+	if q.From == "laptop" && q.To == "crm" && q.Service == "https" && (q.Action == "" || q.Action == "read") && q.Class <= 1 {
+		return o
+	}
+	known := func(id string) bool { return id == "laptop" || id == "crm" }
+	o.Value.Admission = m.Evidence{Peer: known(q.From) && known(q.To), DNS: q.To == "crm", Freshness: o.Freshness}.Explain()
+	return o
 }

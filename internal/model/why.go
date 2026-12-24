@@ -48,3 +48,9 @@ func (e Evidence) Explain() AdmissionExplain {
 }
 
 func (e ExpiryItem) Remaining(now time.Time) time.Duration { return e.Expires.Sub(now) }
+
+// Query identifies one direction of service access. Zero class selects the service default.
+type Query struct {
+	From, To, Service, Action string
+	Class                     int
+}

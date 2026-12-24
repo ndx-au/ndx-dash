@@ -102,16 +102,22 @@ func InspectBundle(bundlePath, pinPath string, now time.Time) (Observation, erro
 // WhyBundle verifies the archive and evaluates the specified client view.
 // A missing viewer stays out of scope even if the device has a DNS label.
 func WhyBundle(bundlePath, pinPath string, src w.ID, ref service.ServiceRef, now time.Time) (m.AdmissionExplain, error) {
-	o, err := inspect(bundlePath, pinPath, now, &request{src, ref})
+	o, err := inspect(bundlePath, pinPath, now, &request{src: src, ref: ref})
 	if err != nil {
 		return m.Evidence{}.Explain(), err
 	}
 	return o.Value.Admission, nil
 }
 
+// InspectQuery resolves identifiers and evaluates against a single verified archive.
+func InspectQuery(bundle, pin string, now time.Time, query m.Query) (Observation, error) {
+	return inspect(bundle, pin, now, &request{named: &query})
+}
+
 type request struct {
-	src w.ID
-	ref service.ServiceRef
+	named *m.Query
+	src   w.ID
+	ref   service.ServiceRef
 }
 
 func inspect(bundlePath, pinPath string, now time.Time, q *request) (Observation, error) {
@@ -154,6 +160,14 @@ func inspect(bundlePath, pinPath string, now time.Time, q *request) (Observation
 		o.Value.Warnings = []string{"Expired archive. Historical signatures only."}
 	}
 	if q != nil {
+		if q.named != nil {
+			var ok bool
+			q.src, q.ref, ok = resolve(records, *q.named)
+			if !ok {
+				o.Value.Admission = m.Evidence{Freshness: o.Freshness}.Explain()
+				return o, nil
+			}
+		}
 		dns := slices.ContainsFunc(o.Value.DNS, func(r m.DNSRecord) bool { return r.Target == device(q.ref.Provider) })
 		evidence := m.Evidence{DNS: dns, Freshness: o.Freshness, Revoked: slices.Contains(next.Denied, q.src) || slices.Contains(next.Denied, q.ref.Provider)}
 		o.Value.Admission = evidence.Explain()
@@ -251,4 +265,48 @@ func normalize(rs records, pin enrollment.Pin, source m.Provenance, now time.Tim
 		}
 	}
 	return o
+}
+
+// Accept displayed IDs and unambiguous node labels. Never substitute a
+// different signed service when the requested action or class is absent.
+func resolve(rs records, q m.Query) (w.ID, service.ServiceRef, bool) {
+	lookup := func(name string) w.ID {
+		var id w.ID
+		for _, r := range rs {
+			n, ok := r.Body.Fields.(w.IPNodeRecord)
+			if ok && (device(n.Device) == name || string(n.Label) == name) {
+				if id != (w.ID{}) && id != n.Device {
+					return w.ID{}
+				}
+				id = n.Device
+			}
+		}
+		return id
+	}
+	src, dst := lookup(q.From), lookup(q.To)
+	ref := service.ServiceRef{Provider: dst, Name: w.Token(q.Service), Action: w.Token(q.Action), Class: w.Class(q.Class)}
+	if src == (w.ID{}) || dst == (w.ID{}) {
+		return src, ref, false
+	}
+	for _, r := range rs {
+		s, ok := r.Body.Fields.(w.ServiceRecord)
+		if !ok || s.Name != ref.Name {
+			continue
+		}
+		n, ok := rs[s.Node].Body.Fields.(w.IPNodeRecord)
+		if !ok || n.Device != dst {
+			continue
+		}
+		if ref.Port != 0 {
+			return src, ref, false
+		}
+		ref.Port, ref.Protocol = s.Port, s.Protocol
+		if ref.Action == "" && len(s.Actions) > 0 {
+			ref.Action = s.Actions[0]
+		}
+		if ref.Class == 0 {
+			ref.Class = s.Class
+		}
+	}
+	return src, ref, true
 }

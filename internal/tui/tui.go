@@ -1,0 +1,321 @@
+// Package tui presents read-only mesh observations in a Bubble Tea terminal.
+package tui
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"time"
+	"unicode"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/ndx-au/ndx-dash/internal/console"
+	"github.com/ndx-au/ndx-dash/internal/hints"
+	m "github.com/ndx-au/ndx-dash/internal/model"
+	"github.com/ndx-au/ndx-dash/internal/preferences"
+	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
+)
+
+type Options struct {
+	ASCII, NoColor bool
+	Prefs          string
+}
+type Model struct {
+	source                             console.Source
+	options                            Options
+	store                              preferences.Store
+	settings                           preferences.Settings
+	obs                                ndxip.Observation
+	width, height, page, offset, topic int
+	help, editing                      bool
+	input, notice                      string
+	query                              *m.Query
+}
+
+func New(s console.Source, opt Options) (*Model, error) {
+	opt.NoColor = opt.NoColor || os.Getenv("NO_COLOR") != ""
+	a := &Model{source: s, options: opt, width: 80, height: 24, settings: preferences.Settings{HintsEnabled: true}}
+	var err error
+	if opt.Prefs != "" {
+		a.store = preferences.Store{Path: opt.Prefs, Principal: "local"}
+		a.settings, err = a.store.Load()
+		if err != nil {
+			return nil, err
+		}
+	}
+	a.obs, err = s.Read(nil)
+	return a, err
+}
+
+type tick time.Time
+
+func (a *Model) Init() tea.Cmd {
+	if a.source.Demo != nil {
+		return nil
+	}
+	return tea.Tick(time.Second, func(t time.Time) tea.Msg { return tick(t) })
+}
+
+func (a *Model) refresh() {
+	o, err := a.source.Read(a.query)
+	if err != nil {
+		a.notice = "Refresh failed: " + err.Error()
+		a.obs.Freshness = m.Stale
+		a.obs.Value.Admission = m.Evidence{Freshness: m.Stale}.Explain()
+		return
+	}
+	a.obs = o
+	a.notice = ""
+}
+
+func (a *Model) edit(k tea.KeyMsg) {
+	switch k.Type {
+	case tea.KeyEsc:
+		a.editing = false
+		a.notice = ""
+	case tea.KeyBackspace:
+		r := []rune(a.input)
+		if len(r) > 0 {
+			a.input = string(r[:len(r)-1])
+		}
+	case tea.KeySpace:
+		a.input += " "
+	case tea.KeyRunes:
+		a.input += string(k.Runes)
+	case tea.KeyEnter:
+		words := strings.Fields(strings.TrimPrefix(a.input, ":"))
+		if len(words) > 0 && words[0] == "why" {
+			words = words[1:]
+		}
+		q, err := console.Parse(words)
+		if err != nil {
+			a.notice = err.Error()
+			return
+		}
+		a.query = &q
+		a.editing = false
+		a.page = 4
+		a.offset = 0
+		a.refresh()
+	}
+}
+
+func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch k := msg.(type) {
+	case tick:
+		// A static archive cannot renew itself. Reverify at expiry or on explicit refresh.
+		now := time.Time(k)
+		a.obs.SnapshotAge += now.Sub(a.obs.ObservedAt)
+		a.obs.ObservedAt = now
+		if a.obs.Freshness == m.Fresh {
+			for _, item := range a.obs.Value.Expiry {
+				if !item.Expires.After(now) {
+					a.refresh()
+					break
+				}
+			}
+		}
+		return a, a.Init()
+	case tea.WindowSizeMsg:
+		a.width = max(1, k.Width)
+		a.height = max(1, k.Height)
+	case tea.KeyMsg:
+		key := k.String()
+		if key == "ctrl+c" {
+			return a, tea.Quit
+		}
+		if a.editing {
+			a.edit(k)
+			return a, nil
+		}
+		// Bubble Tea can batch successive runes into one message.
+		if k.Type == tea.KeyRunes && len(k.Runes) > 1 && !k.Paste {
+			for _, r := range k.Runes {
+				_, cmd := a.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+				if cmd != nil {
+					return a, cmd
+				}
+			}
+			return a, nil
+		}
+		d := a.source.Demo
+		switch key {
+		case "q":
+			return a, tea.Quit
+		case "?", "esc":
+			a.help = key == "?" && !a.help
+			a.topic = 0
+			a.offset = 0
+		case "H", "h":
+			a.settings.HintsEnabled = !a.settings.HintsEnabled
+			if a.options.Prefs != "" {
+				if err := a.store.Save(a.settings); err != nil {
+					a.notice = "Could not save preferences"
+				}
+			}
+		case "1", "2", "3", "4", "5", "tab":
+			a.help = false
+			a.offset = 0
+			if key == "tab" {
+				a.page = (a.page + 1) % 5
+			} else {
+				a.page = int(key[0] - '1')
+			}
+		case "w", ":":
+			a.help = false
+			a.editing = true
+			a.offset = 0
+			a.page = 4
+			a.input = ""
+			if key == "w" {
+				a.input = "why "
+			}
+		case "down", "up":
+			delta := 1
+			if key == "up" {
+				delta = -1
+			}
+			if a.help {
+				a.topic = (a.topic + delta + len(hints.Catalog())) % len(hints.Catalog())
+			} else {
+				a.offset = min(max(0, a.offset+delta), len(a.content()))
+			}
+		case "r":
+			a.refresh()
+		case "v", "s", "t", "x":
+			if d != nil {
+				switch key {
+				case "v":
+					d.SetRevoked(!a.obs.Value.Edges[0].Revoked)
+				case "s":
+					d.SetStale(a.obs.Freshness != m.Stale)
+				case "t":
+					d.Advance(time.Second * 15)
+				case "x":
+					d.Reset()
+				}
+				a.refresh()
+			}
+		}
+	}
+	return a, nil
+}
+
+func (a *Model) content() string {
+	o := a.obs
+	switch a.page {
+	case 0:
+		return console.Overview(o) + "\n\n" + console.Radar(o)
+	case 1:
+		return console.Peers(o.Value)
+	case 2:
+		return console.DNS(o.Value) + "\n" + console.Radar(o)
+	case 3:
+		if a.source.Reviewer != nil {
+			req := a.source.Reviewer.Request()
+			if req.Provenance == o.Provenance && req.Value.Pending {
+				r := req.Value
+				return fmt.Sprintf("Pending %s   %s   %s\n%s\n\nRead-only preview", r.Class, r.ID, r.Issuer, r.Intent)
+			}
+		}
+		return "No pending requests available (read-only)"
+	default:
+		if a.editing {
+			return "why --from PEER --to PEER --service NAME [--action ACT] [--class N]\nEnter  evaluate    Esc  cancel\n\n:" + a.input + "_"
+		}
+		if a.query == nil {
+			return "Press w to explain access. Example:\n:why laptop crm https"
+		}
+		q := a.query
+		return fmt.Sprintf("%s -> %s   %s %s\n%s", q.From, q.To, q.Service, q.Action, console.Why(o.Value.Admission))
+	}
+}
+
+func (a *Model) clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return r
+		}
+		if unicode.IsControl(r) || a.options.ASCII && r > 126 {
+			return '-'
+		}
+		return r
+	}, s)
+}
+
+func (a *Model) View() string {
+	o := a.obs
+	badge := console.Status(o).Source
+	if o.Banner != "" {
+		badge = o.Banner
+	}
+	if o.Freshness == m.Stale {
+		badge += "  ! Stale"
+	}
+	revoked := o.Value.Admission.Verdict == "Revoked"
+	for _, g := range o.Value.Edges {
+		revoked = revoked || g.Revoked
+	}
+	if revoked {
+		badge += "  ! Revoked"
+	}
+	nav := []string{"1 Overview", "2 Peers & Topology", "3 DNS & Expiry", "4 Approvals", "5 :why"}
+	nav[a.page] = "[" + nav[a.page] + "]"
+	header := []string{"NDX Dash   " + badge, strings.Join(nav, "   ")}
+	if a.notice != "" {
+		header = append(header, a.notice)
+	}
+	footer := []string{"Tab views   w :why   H hints   ? help   r refresh   up/down scroll   q quit"}
+	h := console.Hint([]string{"mesh.quorum", "mesh.why", "mesh.relay", "approval.c3", "mesh.why"}[a.page], o.Value.Admission)
+	content := a.content()
+	pane := ""
+	width := a.width
+	if a.help {
+		topic := hints.Catalog()[a.topic]
+		content = "Glossary   up/down browse   ? close\n" + topic.Title + "\n" + console.Learn(topic) + "\n\n1-4 views   5 / w / :why explain   H hints   ? help   r refresh   q quit"
+		if a.source.Demo != nil {
+			content += "\nv revoke/restore   s stale/fresh   t advance clock   x reset"
+		}
+	} else if a.settings.HintsEnabled {
+		footer = append([]string{h.Short + "  Press ? to learn more"}, footer...)
+		if width >= 110 {
+			width -= 40
+			pane = h.Title + "\n\n" + console.Learn(h)
+		}
+	}
+	wrap := func(s string, w int) []string {
+		return strings.Split(ansi.Hardwrap(ansi.Wordwrap(a.clean(s), w, ""), w, true), "\n")
+	}
+	lines := wrap(content, width)
+	side := wrap(pane, 37)
+	rows := max(0, a.height-len(header)-len(footer)-1)
+	start := min(a.offset, max(0, len(lines)-rows))
+	if a.editing {
+		start = max(0, len(lines)-rows)
+	}
+	frame := append(header, "")
+	for i := 0; i < rows; i++ {
+		line := ""
+		if i+start < len(lines) {
+			line = lines[i+start]
+		}
+		if pane != "" {
+			line = lipgloss.NewStyle().Width(width).Render(line) + " | "
+			if i < len(side) {
+				line += side[i]
+			}
+		}
+		frame = append(frame, line)
+	}
+	frame = append(frame, footer...)
+	frame = frame[:min(len(frame), a.height)]
+	for i, s := range frame {
+		frame[i] = ansi.Truncate(a.clean(s), a.width, "")
+	}
+	if !a.options.NoColor {
+		frame[0] = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6")).Render(frame[0])
+	}
+	return strings.Join(frame, "\n")
+}

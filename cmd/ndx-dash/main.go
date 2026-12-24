@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -16,6 +17,16 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "status", "peers", "why", "events", "tui":
+			if err := run(context.Background(), os.Args[1:], os.Stdout); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
+		}
+	}
 	if len(os.Args) > 1 && os.Args[1] == "inspect" {
 		if err := inspect(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "inspect:", err)
