@@ -1,0 +1,226 @@
+// Package web serves the embedded single-principal operator console.
+package web
+
+import (
+	"crypto/subtle"
+	"embed"
+	"errors"
+	"flag"
+	"fmt"
+	"html/template"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ndx-au/ndx-dash/internal/auth"
+	"github.com/ndx-au/ndx-dash/internal/preferences"
+	"github.com/ndx-au/ndx-dash/internal/privatefile"
+)
+
+//go:embed static/* index.html
+var assets embed.FS
+var page = template.Must(template.ParseFS(assets, "index.html"))
+
+const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+
+type config struct {
+	listen, socket, cert, key, token, bundle, pin, prefs string
+	demo                                                 bool
+}
+
+func Run(args []string) error {
+	var c config
+	f := flag.NewFlagSet("web", flag.ContinueOnError)
+	f.BoolVar(&c.demo, "demo", false, "isolated synthetic dashboard")
+	f.StringVar(&c.listen, "listen", "127.0.0.1:8787", "TCP address")
+	f.StringVar(&c.socket, "unix", "", "absolute private socket path (Host localhost)")
+	f.StringVar(&c.cert, "tls-cert", "", "TLS certificate")
+	f.StringVar(&c.key, "tls-key", "", "TLS private key")
+	f.StringVar(&c.token, "auth-token", "", "bearer token or HTTP Basic password")
+	f.StringVar(&c.bundle, "bundle", "", "public bundle-*.ndx")
+	f.StringVar(&c.pin, "pin", "", "independent pin.json")
+	f.StringVar(&c.prefs, "prefs", "", "private preferences directory")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() != 0 || (c.bundle == "") != (c.pin == "") || c.demo && c.bundle != "" {
+		return errors.New("supply --bundle and --pin together outside --demo")
+	}
+	if c.prefs == "" {
+		dir, err := os.UserConfigDir()
+		if err != nil {
+			return err
+		}
+		c.prefs = filepath.Join(dir, "ndx-dash")
+	}
+	l, err := c.bind()
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	host := l.Addr().String()
+	if c.socket != "" {
+		host = "localhost"
+	} else if l.Addr().(*net.TCPAddr).IP.IsUnspecified() {
+		host = ""
+	}
+	s := &server{config: c, host: host, store: preferences.Store{Path: c.prefs, Principal: "local"}, sessions: make(map[string]*session)}
+	if _, err = s.store.Load(); err != nil {
+		return err
+	}
+	if _, err = s.start(); err != nil {
+		return err
+	}
+	h := http.Server{Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: time.Minute}
+	fmt.Fprintln(os.Stderr, "NDX Dash listening on", l.Addr())
+	if c.cert != "" {
+		return h.ServeTLS(l, c.cert, c.key)
+	}
+	return h.Serve(l)
+}
+
+func (c config) bind() (net.Listener, error) {
+	if (c.cert == "") != (c.key == "") {
+		return nil, errors.New("TLS requires both certificate and key")
+	}
+	if c.socket != "" {
+		if !filepath.IsAbs(c.socket) || filepath.Clean(c.socket) != c.socket {
+			return nil, os.ErrInvalid
+		}
+		dir, err := filepath.EvalSymlinks(filepath.Dir(c.socket))
+		if err != nil {
+			return nil, err
+		}
+		d, err := privatefile.Open(dir)
+		if err != nil {
+			return nil, err
+		}
+		d.Close()
+		path := filepath.Join(dir, filepath.Base(c.socket))
+		l, err := net.Listen("unix", path)
+		if err != nil {
+			return nil, err
+		}
+		if err = os.Chmod(path, 0600); err != nil {
+			l.Close()
+			return nil, err
+		}
+		return l, nil
+	}
+	addr, err := net.ResolveTCPAddr("tcp", c.listen)
+	if err != nil {
+		return nil, err
+	}
+	if !addr.IP.IsLoopback() && (c.cert == "" || strings.TrimSpace(c.token) == "") {
+		return nil, errors.New("non-loopback requires TLS and authentication")
+	}
+	return net.ListenTCP("tcp", addr)
+}
+
+type server struct {
+	config
+	host        string
+	store       preferences.Store
+	mu, prefsMu sync.Mutex
+	sessions    map[string]*session
+}
+
+func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Security-Policy", policy)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "no-store")
+	deny := func() { http.Error(w, "Forbidden", 403) }
+	// A wildcard listener accepts only the concrete destination of this connection.
+	host := s.host
+	if host == "" {
+		addr, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+		if !ok {
+			deny()
+			return
+		}
+		host = addr.String()
+	}
+	if r.Host != host {
+		deny()
+		return
+	}
+	if s.token != "" {
+		_, pass, _ := r.BasicAuth()
+		if v, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+			pass = v
+		}
+		if subtle.ConstantTimeCompare([]byte(pass), []byte(s.token)) != 1 {
+			h.Set("WWW-Authenticate", `Basic realm="NDX Dash"`)
+			http.Error(w, "Authentication required", 401)
+			return
+		}
+	}
+	if r.Method == "GET" && (r.URL.Path == "/static/app.js" || r.URL.Path == "/static/app.css") {
+		http.ServeFileFS(w, r, assets, r.URL.Path[1:])
+		return
+	}
+	s.mu.Lock()
+	cookie, _ := r.Cookie("ndx")
+	var a *session
+	if cookie != nil {
+		a = s.sessions[cookie.Value]
+	}
+	if a != nil && time.Since(a.used) > time.Hour {
+		delete(s.sessions, cookie.Value)
+		a = nil
+	}
+	if a == nil && r.Method == "GET" && r.URL.Path == "/" {
+		for id, v := range s.sessions {
+			if time.Since(v.used) > time.Hour {
+				delete(s.sessions, id)
+			}
+		}
+		if len(s.sessions) < 256 {
+			var err error
+			a, err = s.start()
+			if err != nil {
+				s.mu.Unlock()
+				http.Error(w, "Target unavailable", 503)
+				return
+			}
+			id := auth.Token()
+			s.sessions[id] = a
+			http.SetCookie(w, &http.Cookie{Name: "ndx", Value: id, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, Path: "/"})
+		}
+	}
+	if a != nil {
+		a.used = time.Now()
+	}
+	s.mu.Unlock()
+	if a == nil {
+		deny()
+		return
+	}
+	if r.Method != "GET" {
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		site := r.Header.Get("Sec-Fetch-Site")
+		if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != scheme+"://"+host || site != "" && site != "same-origin" || !auth.Equal(a.csrf, r.Header.Get("X-CSRF-Token")) {
+			deny()
+			return
+		}
+		if r.Method != "POST" {
+			http.Error(w, "POST required", 405)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 66<<20)
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/events" {
+		a.stream(w, r)
+		return
+	}
+	s.handle(w, r, a)
+}

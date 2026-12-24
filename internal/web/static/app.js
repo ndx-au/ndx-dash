@@ -1,0 +1,128 @@
+const $ = selector => document.querySelector(selector)
+const generation = Number(document.body.dataset.generation)
+const tutorial = $('#tutorial')
+const drawer = $('#drawer')
+let selected
+function layout() {
+  $('#side').hidden = drawer.hidden && !tutorial.open
+}
+function navigate() {
+  const section = [...document.querySelectorAll('section')].find(s => '#' + s.id === location.hash) || $('#welcome')
+  for (const s of document.querySelectorAll('section')) s.hidden = s !== section
+  for (const a of document.querySelectorAll('nav a')) {
+    if (a.hash === '#' + section.id) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  }
+  drawer.hidden = true
+  selected = null
+  layout()
+  window.scrollTo(0,0)
+}
+tutorial.open = sessionStorage.tutorial === 'open'
+tutorial.ontoggle = () => {
+  sessionStorage.tutorial = tutorial.open ? 'open' : ''
+  layout()
+}
+window.onhashchange = navigate
+navigate()
+function fail(error) {
+  $('#error').textContent = error.message
+  $('#error').scrollIntoView({block:'center'})
+}
+async function post(path, input = {}) {
+  $('#error').textContent = ''
+  const headers = {'X-CSRF-Token': document.body.dataset.token}
+  let body = input
+  if (!(input instanceof FormData)) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify({...input,generation})
+  }
+  const response = await fetch('/api/' + path, {method:'POST',headers,body})
+  if (!response.ok) throw Error(await response.text())
+  return response.json()
+}
+function show(title, lines) {
+  $('#direction').textContent = title
+  $('#verdict').replaceChildren(...lines.map(text => {
+    const p = document.createElement('p')
+    p.textContent = text
+    return p
+  }))
+  drawer.hidden = false
+  layout()
+  drawer.focus()
+}
+async function reload(path, input, hash) {
+  events.close()
+  try { await post(path, input) } catch (error) { subscribe(); throw error }
+  if (hash) location.hash = hash
+  location.reload()
+}
+async function inspect(data) {
+  $('#result').textContent = ''
+  const o = await post('inspect',data)
+  const s = o.Status
+  $('#result').textContent = [
+    'SourceOffline · ' + s.Verification + ' · ' + s.Freshness,
+    'Generation ' + s.Generation + ' · ' + s.PeerCount + ' peers · ' + s.ServiceCount + ' services',
+    ...(s.Warnings || []),
+    ...(o.Value.Edges || []).map(g => g.From + ' → ' + g.To + ' / ' + g.Service + (g.Revoked ? ' · Revoked' : '')),
+    JSON.stringify(o.Value,null,2)
+  ].join('\n')
+}
+if ($('form')) $('form').onsubmit = e => {
+  e.preventDefault()
+  inspect(new FormData(e.target)).catch(fail)
+}
+async function click(b) {
+  const d = b.dataset
+  if (d.from) {
+    selected = b
+    const a = await post('why',d)
+    if (selected !== b) return
+    show('Edge grant · ' + d.from + ' → ' + d.to + ' / ' + d.service,
+      [a.Verdict,a.Reason,...a.Checks.map(c => (c.Passed ? '✓ Pass · ' : '✗ Fail · ') + c.Name)])
+    const state = await (await fetch('/api/onboarding')).json()
+    if (state.Provenance.Generation !== generation) return location.reload()
+    for (const li of tutorial.querySelectorAll('li')) li.querySelector('strong').textContent = state.States[li.dataset.check] === 'completed' ? '✓ Completed' : (state.States[li.dataset.check] || '')
+    const counts = tutorial.querySelectorAll('p')
+    counts[0].textContent = 'Practised in demo · ' + Object.keys(state.Progress.demo_completed || {}).length + '/4'
+    counts[1].textContent = 'Verified on real target · ' + Object.keys(state.Progress.real_verified || {}).length + '/4'
+  } else if (d.peer) {
+    selected = b
+    const flows = [...document.querySelectorAll('.edge')].filter(e => [e.dataset.from,e.dataset.to].includes(d.peer))
+    show('Peer · ' + d.peer,flows.length ? flows.map(e => e.getAttribute('aria-label').slice(4)) : ['No recorded grants'])
+  } else if (d.source) await reload('source/switch',d,'overview')
+  else if (d.action) await reload('demo/action',d,d.action === 'revoke' ? 'dns' : '')
+  else if (d.step) await reload('onboarding/step',d,d.step === 'source' ? 'topology' : '')
+  else switch (b.id) {
+    case 'close': drawer.hidden = true; layout(); selected?.focus(); selected = null; break
+    case 'configured': await inspect(); break
+    case 'hints': await reload('preferences/hints',{enabled:b.textContent.includes('OFF')}); break
+    case 'help': tutorial.open = !tutorial.open; layout(); if (tutorial.open) tutorial.querySelector('summary').focus(); break
+    case 'start':
+      sessionStorage.tutorial = 'open'
+      tutorial.open = true
+      if (!$('[data-step="source"]')) await reload('source/switch',{source:'demo'},'overview')
+      else location.hash = 'overview'
+  }
+}
+document.addEventListener('click', e => {
+  const button = e.target.closest('button')
+  if (button) click(button).catch(fail)
+})
+let events
+function subscribe() {
+  const cursor = BigInt(document.body.dataset.cursor)
+  events = new EventSource('/api/events')
+  events.addEventListener('resync', () => location.reload())
+  for (const topic of ['source','clock','relay','quorum','grant','reset','snapshot']) {
+    events.addEventListener(topic, e => {
+      if (BigInt(e.lastEventId) > cursor || JSON.parse(e.data).Provenance.Generation !== generation) {
+        events.close()
+        location.reload()
+      }
+    })
+  }
+}
+subscribe()

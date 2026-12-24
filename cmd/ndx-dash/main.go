@@ -14,11 +14,18 @@ import (
 	"github.com/ndx-au/ndx-dash/internal/app"
 	"github.com/ndx-au/ndx-dash/internal/model"
 	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
+	"github.com/ndx-au/ndx-dash/internal/web"
 )
 
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "web":
+			if err := web.Run(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		case "status", "peers", "why", "events", "tui":
 			if err := run(context.Background(), os.Args[1:], os.Stdout); err != nil {
 				fmt.Fprintln(os.Stderr, err)

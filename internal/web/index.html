@@ -1,0 +1,73 @@
+{{define "hint"}}{{if .ID}}<details class="hint"><summary>{{.Short}}</summary>
+<strong>What is this?</strong><p>{{.What}}</p><strong>Why does it matter?</strong><p>{{.Why}}</p><strong>What can I do?</strong><p>{{.Action}}</p></details>{{end}}{{end}}
+{{define "flow"}}{{.From}} → {{.To}} · {{.Service}}{{end}}
+{{define "status"}}{{if .Revoked}}Revoked{{else}}Recorded{{end}}{{end}}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NDX Dash · Mesh console</title>
+<link rel="stylesheet" href="/static/app.css"><script defer src="/static/app.js"></script></head>
+<body data-cursor="{{.Cursor}}" data-token="{{.CSRF}}" data-generation="{{.Provenance.Generation}}">
+<header><b>◈ NDX Dash</b><strong class="badge">{{.Source}}</strong>
+<nav><a href="#welcome">Welcome</a><a href="#overview">Overview</a><a href="#topology">Topology</a><a href="#dns">DNS &amp; Expiry</a><a href="#inspect">Bundle Inspector</a></nav>
+<button id="hints">Hints [{{if .Hints}}ON{{else}}OFF{{end}}]</button><button id="help">Help → Tutorials</button></header>
+<div id="error" role="alert"></div>
+<main>
+{{range .Warnings}}<p class="warning" role="alert">{{.}}</p>{{end}}
+{{if .Demo}}<div class="tools"><strong>Demo controls</strong>
+<button data-action="quorum">Toggle quorum</button><button data-action="advance">Clock +30s</button>
+<button data-action="renew">Renew relay</button><button data-action="revoke">Revoke laptop → crm</button>
+<button data-action="stale">Simulate stale</button><button data-action="reset">Reset demo</button>
+<button data-source="real">Use real target</button></div>
+{{if .Strict}}<small>Isolated --demo session. Restart without --demo to connect a real target.</small>{{end}}{{end}}
+<div class="layout"><article>
+<section id="welcome"><h1>Welcome to NDX Dash</h1><p>Explore your mesh and see who can reach a service.</p>
+<div class="cards"><div><small>TRACK 01</small><h2>Sovereign Mesh</h2><p>Trace a grant from discovery to revocation.</p><button class="primary" id="start">Start Track 1</button></div>
+<div><small>TRACK 02</small><h2>NDX Sentinel</h2>Coming soon</div><div><small>TRACK 03</small><h2>Yin-Yang Fleet</h2>Coming soon</div></div>
+<div class="tools"><button data-source="demo">Try Demo Mode</button><button data-source="real">Connect my infrastructure</button><a href="#overview">Skip for now</a></div></section>
+<section hidden id="overview"><h1>Mesh overview</h1>
+{{if .Connected}}<div class="cards">
+<div>Directory Reachable<b>{{if .Demo}}{{if .DirectoryReachable}}Yes{{else}}No{{end}}{{else}}Not probed{{end}}</b></div>
+<div>Verified Quorum<b>{{.VerifiedQuorum}}</b></div>
+<div>Snapshot · Generation {{.Generation}}<b>{{.Freshness}} · {{.SnapshotAge.Round 1000000000}}</b>{{.Verification}}</div>
+<div>Inventory<b>{{.PeerCount}} peers · {{.ServiceCount}} services</b></div></div>
+{{template "hint" (index .Hints "mesh.quorum")}}
+<h2>Source provenance</h2><p>{{.Source}} · {{.Provenance.ProfileID}} / {{.Provenance.InstanceID}} · Session generation {{.Provenance.Generation}}</p>
+<button data-step="source">Inspect provenance</button>
+<h2>Raft status history</h2><ol>{{range .Timeline}}<li>{{.}}</li>{{end}}</ol>
+{{else}}<p>No target connected. Start with --bundle and --pin or inspect a public upload.</p><button data-source="demo">Try Demo Mode</button>{{end}}</section>
+<section hidden id="topology"><h1>Mesh topology &amp; edge grants</h1>
+{{template "hint" (index .Hints "mesh.why")}}
+<div class="panel"><h2>Directional peer graph</h2>
+<div class="sites">{{range .Topology.Sites}}{{$site:=.ID}}<div><small>Site · {{.Name}} {{.ID}}</small>{{range $.Topology.Peers}}{{if eq .SiteID $site}}<button data-peer="{{.ID}}">{{.ID}}</button>{{end}}{{end}}</div>{{end}}</div>
+{{range .Topology.Edges}}
+<button class="edge" data-from="{{.From}}" data-to="{{.To}}" data-service="{{.Service}}" aria-label="Why {{template "flow" .}}">
+<span>{{.From}}</span><span>{{.Service}} · {{if $.Demo}}{{$.Topology.Admission.Verdict}}{{else}}{{template "status" .}}{{end}}<svg viewBox="0 0 200 14" aria-hidden="true"><path d="M1 7H198M190 1L198 7L190 13" stroke="currentColor" fill="none" stroke-width="2"/></svg></span><span>{{.To}}</span></button>
+{{else}}No recorded grants{{end}}</div>
+<h2>Accessible table view</h2>
+<table><caption>Peers by site</caption><tr><th>Site</th><th>Peer</th></tr>{{range .Topology.Peers}}<tr><td>{{.SiteID}}</td><td><button data-peer="{{.ID}}">{{.ID}}</button></td></tr>{{end}}</table>
+<table><caption>Directional grants</caption><tr><th>Source → Target · Service</th><th>Status</th><th>Inspect</th></tr>
+{{range .Topology.Edges}}<tr><td>{{template "flow" .}}</td><td>{{if $.Demo}}{{$.Topology.Admission.Verdict}}{{else}}{{template "status" .}}{{end}}</td><td><button data-from="{{.From}}" data-to="{{.To}}" data-service="{{.Service}}">Why</button></td></tr>{{end}}</table></section>
+<section hidden id="dns"><h1>DNS &amp; Expiry</h1><h2>Discovery records</h2>
+<p>DNS shows where a device can be found. Check active authorization in <a href="#topology">Topology → Why</a>.</p>
+<table><tr><th>Name</th><th>Target</th></tr>{{range .Topology.DNS}}<tr><td>{{.Name}}</td><td>{{.Target}}</td></tr>{{end}}</table>
+{{template "hint" (index .Hints "mesh.revoked")}}
+<h2>Trust &amp; expiry</h2><table><tr><th>Record</th><th>Remaining at observation</th></tr>
+{{range $i,$e:=.Expiry}}<tr><td>{{$e.Name}}</td><td>{{index $.Countdown $i}}</td></tr>{{end}}</table>
+{{template "hint" (index .Hints "mesh.relay")}}
+{{if and .Connected (not .Demo)}}<button data-step="expiry">Review expiry</button>{{end}}</section>
+<section hidden id="inspect"><h1>Bundle Inspector</h1>
+{{template "hint" (index .Hints "mesh.mode0")}}
+{{if .Demo}}Leave Demo Mode to inspect public files.{{else}}
+<p>Use only a public bundle and an independent pin. Never upload state.json or private keys.</p>
+<form><label>bundle-*.ndx <input required name="bundle" type="file" accept=".ndx"></label>
+<label>pin.json <input required name="pin" type="file" accept=".json"></label><button class="primary">Inspect public files</button></form>
+{{if .Connected}}<button id="configured">Inspect configured bundle</button>{{end}}
+<pre id="result" aria-live="polite"></pre>{{end}}</section>
+</article>
+<aside hidden id="side">
+<div class="panel" hidden id="drawer" tabindex="-1"><button id="close">Close</button><h2 id="direction"></h2><div id="verdict"></div></div>
+<details class="panel" id="tutorial"><summary>Sovereign Mesh tutorial</summary>
+<ol>{{range .Steps}}<li data-check="{{.}}">{{if eq . "source"}}<a href="#overview">Inspect provenance</a>{{else if eq . "grant"}}<a href="#topology">Select a directional grant</a>{{else if eq . "why"}}Run :why on the edge{{else if $.Demo}}Revoke laptop → crm and check DNS{{else}}<a href="#dns">Review expiry</a>{{end}} <strong>{{if eq (index $.States .) "completed"}}✓ Completed{{else}}{{index $.States .}}{{end}}</strong></li>{{end}}</ol>
+<p>Practised in demo · {{len .Progress.DemoCompleted}}/4</p><p>Verified on real target · {{len .Progress.RealVerified}}/4</p>
+<a href="#welcome">All tutorials</a></details>
+</aside></div></main></body></html>

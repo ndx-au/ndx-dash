@@ -1,0 +1,251 @@
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ndx-au/ndx-dash/internal/console"
+	"github.com/ndx-au/ndx-dash/internal/hints"
+	m "github.com/ndx-au/ndx-dash/internal/model"
+	"github.com/ndx-au/ndx-dash/internal/onboarding"
+	"github.com/ndx-au/ndx-dash/internal/preferences"
+	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
+)
+
+type request struct {
+	m.Query
+	Step, Source string
+	Enabled      bool
+	Generation   uint64
+}
+type dashboard struct {
+	console.Report
+	Topology                m.Topology
+	CSRF                    string
+	Cursor                  uint64
+	Demo, Connected, Strict bool
+	Hints                   map[string]hints.Hint
+	Steps                   [4]string
+	States                  map[string]onboarding.State
+	Progress                preferences.Progress
+	Timeline                []string
+	Countdown               []string
+}
+
+func (a *session) view(o ndxip.Observation, v preferences.Settings) dashboard {
+	d := dashboard{Report: console.Status(o), Topology: o.Value, CSRF: a.csrf, Demo: a.source.Demo != nil, Connected: a.source.Demo != nil || a.source.Bundle != "", Steps: onboarding.Steps("mesh"), States: a.states, Progress: v.Tutorials["mesh"]}
+	if batch, err := a.bus.Replay(a.target, 0); err == nil && len(batch) > 0 {
+		d.Cursor = batch[len(batch)-1].ID
+	}
+	if !d.Connected {
+		d.Source = "No target"
+	}
+	if d.Demo {
+		d.Source = m.DemoBanner
+	}
+	if d.Freshness == "Stale" {
+		d.Warnings = append(d.Warnings, "Stale · Snapshot has expired.")
+	}
+	for _, g := range o.Value.Edges {
+		if g.Revoked {
+			d.Warnings = append(d.Warnings, "Revoked · "+g.From+" → "+g.To+" / "+g.Service)
+		}
+	}
+	if v.HintsEnabled {
+		d.Hints = map[string]hints.Hint{}
+		for _, h := range hints.Catalog() {
+			if strings.HasPrefix(h.ID, "mesh.") {
+				d.Hints[h.ID] = h
+			}
+		}
+	}
+	for _, e := range d.Expiry {
+		left := e.Remaining(o.ObservedAt).Round(time.Second)
+		label := left.String()
+		if left <= 0 {
+			label = "Expired"
+		}
+		d.Countdown = append(d.Countdown, label)
+	}
+	if d.Connected {
+		sample := fmt.Sprintf("Reachable %t · Quorum %s", d.DirectoryReachable, d.VerifiedQuorum)
+		if !d.Demo {
+			sample = "Not probed · Quorum " + d.VerifiedQuorum
+		}
+		if len(a.timeline) == 0 || a.timeline[len(a.timeline)-1] != sample {
+			a.timeline = append(a.timeline, sample)
+			if len(a.timeline) > 8 {
+				a.timeline = a.timeline[1:]
+			}
+		}
+		d.Timeline = a.timeline
+	}
+	return d
+}
+
+func (a *session) record(step string, o ndxip.Observation, v *preferences.Settings) {
+	evidence := project(o, onboarding.Evidence{Interaction: step, Topology: &o.Value})
+
+	a.states[step] = a.engine.Evaluate("mesh", step, evidence).State
+	a.engine.Record(v)
+}
+
+func (a *session) action(action string) error {
+	p := a.source.Demo
+	if p == nil {
+		return errors.New("Start Demo Mode first")
+	}
+	switch action {
+	case "reset":
+		p.Reset()
+	case "advance":
+		p.Advance(30 * time.Second)
+	case "renew":
+		p.Renew()
+	case "quorum":
+		p.SetQuorum(p.Topology().Value.Quorum.Verification != m.Verified)
+	case "revoke":
+		p.Revoke()
+	case "stale":
+		p.SetStale(true)
+	default:
+		return errors.New("Unknown scenario")
+	}
+	return nil
+}
+
+func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
+	var in request
+	route := r.Method + " " + r.URL.Path
+	if r.Method == "POST" && route != "POST /api/inspect" {
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			http.Error(w, "Expected JSON", 400)
+			return
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if in.Generation != 0 && in.Generation != a.target.Generation {
+		http.Error(w, "Target changed", 409)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	send := func(v any) { json.NewEncoder(w).Encode(v) }
+	if route == "POST /api/inspect" {
+		o, err := s.inspect(r, a)
+		if err != nil {
+			http.Error(w, "Use public bundle-*.ndx and independent pin.json outside Demo Mode. Never submit state.json or private keys.", 400)
+			return
+		}
+		send(struct {
+			ndxip.Observation
+			Status console.Report
+		}{o, console.Status(o)})
+		return
+	}
+	var q *m.Query
+	switch route {
+	case "POST /api/source/switch":
+		if in.Source != "demo" && in.Source != "real" {
+			http.Error(w, "Unknown source", 400)
+			return
+		}
+		if err := s.switchTo(a, in.Source == "demo"); err != nil {
+			http.Error(w, err.Error(), 403)
+			return
+		}
+	case "POST /api/demo/action":
+		if err := a.action(in.Action); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+	case "POST /api/why":
+		if in.From == "" || in.To == "" || in.Service == "" || in.Class < 0 || in.Class > 3 {
+			http.Error(w, "Invalid direction or class", 400)
+			return
+		}
+		q = &in.Query
+	}
+	o, err := a.read(q)
+	if err != nil {
+		http.Error(w, "Target changed or unavailable", 409)
+		return
+	}
+	s.prefsMu.Lock()
+	v, err := s.store.Load()
+	if err != nil {
+		s.prefsMu.Unlock()
+		http.Error(w, "Preferences unavailable", 500)
+		return
+	}
+	dirty := false
+	switch route {
+	case "POST /api/preferences/hints":
+		v.HintsEnabled = in.Enabled
+		dirty = true
+	case "POST /api/onboarding/step":
+		if in.Step != "source" && !(in.Step == "expiry" && a.source.Demo == nil) {
+			s.prefsMu.Unlock()
+			http.Error(w, "Use the dashboard controls to complete this step", 400)
+			return
+		}
+		a.record(in.Step, o, &v)
+		dirty = true
+	case "POST /api/why":
+		for _, g := range o.Value.Edges {
+			if g.From == q.From && g.To == q.To && g.Service == q.Service {
+				a.record("grant", o, &v)
+				a.record("why", o, &v)
+				dirty = true
+				break
+			}
+		}
+	case "POST /api/demo/action":
+		if in.Action == "revoke" && o.Value.Admission.Verdict == "Revoked" && slices.ContainsFunc(o.Value.DNS, func(d m.DNSRecord) bool { return d.Target == "crm" }) {
+			a.record("expiry", o, &v)
+			dirty = true
+		}
+	}
+	if dirty {
+		err = s.store.Save(v)
+	}
+	s.prefsMu.Unlock()
+	if err != nil {
+		http.Error(w, "Cannot save preferences", 500)
+		return
+	}
+	d := a.view(o, v)
+	d.Strict = s.demo
+	switch route {
+	case "GET /":
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		page.Execute(w, d)
+	case "GET /api/overview", "GET /api/onboarding", "POST /api/onboarding/step", "POST /api/source/switch", "POST /api/preferences/hints", "POST /api/demo/action":
+		send(d)
+	case "GET /api/topology":
+		send(o)
+	case "GET /api/dns":
+		send(project(o, o.Value.DNS))
+	case "GET /api/expiry":
+		send(project(o, o.Value.Expiry))
+	case "POST /api/why":
+		send(struct {
+			m.AdmissionExplain
+			Provenance m.Provenance
+			Banner     string
+		}{o.Value.Admission, o.Provenance, o.Banner})
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func project[T any](o ndxip.Observation, v T) m.Observation[T] {
+	result := m.Observe(o.Provenance, o.ObservedAt, v)
+	result.Freshness, result.Verification, result.SnapshotAge = o.Freshness, o.Verification, o.SnapshotAge
+	return result
+}
