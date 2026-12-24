@@ -41,8 +41,12 @@ NDX Dash enforces strict default boundaries:
 
 ## Project Documentation
 
-Read these repository documents to understand the product plan and delivery workflow:
+Read these guides and repository documents to understand NDX Dash, its architecture, and its delivery workflow:
 
+- [Getting Started](docs/getting-started.md): Build `ndx-dash`, run Demo Mode, use Hints Mode, and preview onboarding tracks.
+- [Architecture](docs/architecture.md): Four-layer NDX model, shared Go core, capability providers, and security boundaries.
+- [FAQ](docs/faq.md): Three-question answers on modes, quorum, `RelayGrant`, C1/C2/C3, `:why`, `sn.secret.ref`, and `sentinel-dash` retirement.
+- [GitHub Wiki](https://github.com/ndx-au/ndx-dash/wiki): Operator wiki home, architecture guide, and FAQ.
 - [PRD.md](PRD.md): Authoritative product brief, architectural pillars, and `sentinel-dash` retirement criteria.
 - [ROADMAP.md](ROADMAP.md): Phased delivery plan from `M0` (`P00`) through `M5` (`P08`).
 - [AGENTS.md](AGENTS.md): Delivery workflow, verification gates, commit signing, and CI runner rules.
