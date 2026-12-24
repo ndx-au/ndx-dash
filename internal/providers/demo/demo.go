@@ -1,0 +1,190 @@
+// Package demo models synthetic scenarios without any transport or persistence.
+package demo
+
+import (
+	"context"
+	"errors"
+	"github.com/ndx-au/ndx-dash/internal/capabilities"
+	"github.com/ndx-au/ndx-dash/internal/events"
+	m "github.com/ndx-au/ndx-dash/internal/model"
+	"strconv"
+	"sync"
+	"time"
+)
+
+type Clock struct{ now time.Time }
+
+func (c Clock) Now() time.Time { return c.now }
+
+type Provider struct {
+	mu                                  sync.Mutex
+	source                              m.Provenance
+	clock                               Clock
+	expires                             time.Time
+	quorum, revoked, companion, decided bool
+	stage                               int
+	epoch                               uint64
+	bus                                 *events.Bus
+}
+
+func New(generation uint64, b *events.Bus) *Provider {
+	p := &Provider{source: m.Provenance{SourceKind: m.SourceDemo, ProfileID: "practice", InstanceID: "sandbox", Generation: generation}, bus: b}
+	p.Reset()
+	return p
+}
+func (p *Provider) Registry() capabilities.Registry {
+	return capabilities.Registry{TopologyReader: p, ExecutionReader: p, LogStreamer: p, ApprovalReviewer: p, LicenseStatusReader: p}
+}
+func (p *Provider) Source() m.Provenance { return p.source }
+func (p *Provider) emit(topic, payload string) {
+	if p.bus != nil {
+		p.bus.Publish(events.Event{Provenance: p.source, Topic: topic, Payload: payload, Timestamp: p.clock.Now()})
+	}
+}
+func (p *Provider) Reset() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.clock.now = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	p.expires = p.clock.now.Add(time.Minute)
+	p.quorum = true
+	p.revoked = false
+	p.decided = false
+	p.stage = 0
+	p.companion = false
+	p.epoch++
+	p.emit("reset", "ready")
+}
+func (p *Provider) Advance(d time.Duration) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if d > 0 {
+		p.clock.now = p.clock.now.Add(d)
+		p.emit("clock", d.String())
+	}
+}
+func (p *Provider) Renew() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.expires = p.clock.now.Add(time.Minute)
+	p.emit("relay", "renewed")
+}
+func (p *Provider) SetQuorum(ok bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.quorum = ok
+	p.emit("quorum", "changed")
+}
+func (p *Provider) Revoke() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.revoked = true
+	p.emit("grant", "revoked")
+}
+func (p *Provider) Companion(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.companion = on
+	p.emit("product", "changed")
+}
+func observe[T any](p *Provider, v T) m.Observation[T] {
+	o := m.Observe(p.source, p.clock.Now(), v)
+	o.Freshness = m.Fresh
+	o.Verification = m.NotApplicable
+	return o
+}
+func (p *Provider) Topology() m.Observation[m.Topology] {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	q := m.QuorumStatus{Reachable: true}
+	if p.quorum {
+		q.Verification = m.Verified
+	}
+	a := m.AdmissionExplain{Allowed: true, Reason: "active CRM grant"}
+	switch {
+	case p.revoked:
+		a = m.AdmissionExplain{Reason: "revoked"}
+	case !p.clock.now.Before(p.expires):
+		a = m.AdmissionExplain{Reason: "relay expired"}
+	case !p.quorum:
+		a = m.AdmissionExplain{Reason: "unknown quorum"}
+	}
+	return observe(p, m.Topology{Sites: []m.Site{{ID: "hq", Name: "Office"}}, Peers: []m.Peer{{ID: "laptop", SiteID: "hq"}, {ID: "crm", SiteID: "hq"}}, Edges: []m.GrantEdge{{From: "laptop", To: "crm", Service: "https", Revoked: p.revoked}}, DNS: []m.DNSRecord{{Name: "crm.example", Target: "crm"}}, Expiry: []m.ExpiryItem{{Name: "RelayGrant", Expires: p.expires}}, Quorum: q, Admission: a})
+}
+func (p *Provider) Capabilities() m.Observation[m.SentinelCapabilities] {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	product := "server"
+	if p.companion {
+		product = "snlite"
+	}
+	return observe(p, m.SentinelCapabilities{Identity: m.SentinelIdentity{ID: p.source.InstanceID, Product: product}, Features: []string{"kits", "flows", "logs"}})
+}
+func (p *Provider) Kit() m.Observation[m.KitSummary] {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return observe(p, m.KitSummary{Name: "Customer Sync", Origins: []string{"https://crm.example"}, SecretRef: "sn.secret.ref(\"crm\")"})
+}
+func (p *Provider) Flow() m.Observation[m.FlowSummary] {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return observe(p, m.FlowSummary{Kit: "Customer Sync", Name: "sync"})
+}
+
+var stages = [...]string{"queued", "running", "completed"}
+
+func (p *Provider) AdvanceExecution() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stage = min(p.stage+1, len(stages)-1)
+	p.emit("execution", stages[p.stage])
+}
+func (p *Provider) Execution() m.Observation[m.ExecutionSummary] {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return observe(p, m.ExecutionSummary{ID: "run-1", Flow: "sync", Durable: true, Status: stages[p.stage]})
+}
+func (p *Provider) Logs(ctx context.Context) <-chan m.Observation[m.LogEntry] {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	ch := make(chan m.Observation[m.LogEntry], p.stage+1)
+	for _, s := range stages[:p.stage+1] {
+		if ctx.Err() != nil {
+			break
+		}
+		ch <- observe(p, m.LogEntry{ExecutionID: "run-1", Message: s, Time: p.clock.Now()})
+	}
+	close(ch)
+	return ch
+}
+func (p *Provider) License() m.Observation[m.LicenseStatus] {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return observe(p, m.LicenseStatus{Status: "active", Expires: p.clock.Now().AddDate(1, 0, 0)})
+}
+func (p *Provider) request() m.ApprovalRequest {
+	return m.ApprovalRequest{ID: "review-" + strconv.FormatUint(p.epoch, 10), Intent: "sync CRM contacts", Issuer: "Hermes", Class: m.C3, Pending: !p.decided}
+}
+func (p *Provider) Request() m.Observation[m.ApprovalRequest] {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return observe(p, p.request())
+}
+
+var ErrReplay = errors.New("decision already recorded")
+
+func (p *Provider) Decide(d m.ApprovalDecision) (m.Observation[m.ApprovalDecision], error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	r := p.request()
+	reject := observe(p, m.ApprovalDecision{Provenance: p.source, Banner: m.DemoBanner})
+	if d.Provenance != p.source || d.ID != r.ID || d.Intent != r.Intent {
+		return reject, errors.New("approval intent or source mismatch")
+	}
+	if p.decided {
+		return reject, ErrReplay
+	}
+	p.decided = true
+	d.Banner = m.DemoBanner
+	p.emit("decision", d.ID)
+	return observe(p, d), nil
+}
