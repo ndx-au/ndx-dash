@@ -21,7 +21,7 @@ func (e Evidence) Explain() AdmissionExplain {
 	a := AdmissionExplain{Checks: []AdmissionCheck{
 		{"PeerPresence", e.Peer, "mesh.why"}, {"DNSDiscovery", e.DNS, "mesh.why"},
 		{"ServiceGrant", e.Grant, "mesh.why"}, {"IPCapability", e.Capability, "mesh.why"},
-		{"Revocation", e.Revoked, "mesh.revoked"}, {"SnapshotFreshness", e.Freshness == Fresh, "mesh.stale"},
+		{"Revocation", !e.Revoked, "mesh.revoked"}, {"SnapshotFreshness", e.Freshness == Fresh, "mesh.stale"},
 	}}
 	switch {
 	case e.Freshness == Stale:
