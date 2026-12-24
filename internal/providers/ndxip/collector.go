@@ -211,6 +211,20 @@ func (c *Collector) apply(raw [][]byte) error {
 	}
 	p := c.cfg.Store.Target
 	o := normalize(rs, next, p, now)
+	viewerID := device(c.cfg.Viewer)
+	viewerLabel := m.ShortDeviceID(viewerID)
+	for _, peer := range o.Value.Peers {
+		if peer.ID == viewerID && peer.Name != "" {
+			viewerLabel = peer.Name + " (" + peer.ShortID() + ")"
+			break
+		}
+	}
+	o.Value.Viewer = viewerLabel
+	for _, s := range c.cfg.Streams {
+		if u, err := url.Parse(s); err == nil && u.Host != "" {
+			o.Value.DirectoryEndpoints = append(o.Value.DirectoryEndpoints, u.Host)
+		}
+	}
 	for _, r := range ordered(rs) {
 		if g, ok := r.Body.Fields.(w.ServiceGrant); ok {
 			o.Value.Admission = explainGrant(t, g, rs, o.Freshness, now)
@@ -293,7 +307,7 @@ func (c *Collector) poll(ctx context.Context) {
 				Expiry int64 `json:"cert_not_after_unix"`
 			}
 			if resp.StatusCode == 200 && resp.TLS != nil && consensus.Hybrid(*resp.TLS) == nil && json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&d) == nil && d.Expiry > 0 {
-				items = append(items, m.ExpiryItem{Name: "Directory certificate " + u.Host, Expires: time.Unix(d.Expiry, 0)})
+				items = append(items, m.ExpiryItem{Name: "Directory certificate " + u.Host, Subject: u.Host, Authority: "Directory TLS certificate", Expires: time.Unix(d.Expiry, 0)})
 			}
 			resp.Body.Close()
 		}

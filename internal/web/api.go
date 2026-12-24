@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -37,6 +38,13 @@ type dashboard struct {
 	CSRF                    string
 	Cursor                  uint64
 	Demo, Connected, HasBundle, Strict bool
+	RealTarget              string
+	ActionFeedback          string
+	DemoSummary             string
+	DirectoryLabel          string
+	SentinelEdition         string
+	SentinelInstance        string
+	SentinelSource          string
 	Clusters                []app.Cluster
 	ActiveCluster           string
 	Hints                   map[string]hints.Hint
@@ -47,14 +55,57 @@ type dashboard struct {
 	Countdown               []string
 }
 
-func (a *session) view(o ndxip.Observation, v preferences.Settings, hasSentinel bool) dashboard {
+func (s *server) realTargetLabel() string {
+	switch {
+	case s.live != nil:
+		return "Live mesh (" + s.liveProfileName + ")"
+	case len(s.clusters) > 0:
+		return "Cluster (" + s.clusters[0].Name + ")"
+	case s.bundle != "":
+		return "Offline bundle (" + filepath.Base(s.bundle) + ")"
+	case s.targetClient != nil:
+		return "Live NDX Sentinel"
+	case s.review != nil:
+		return "Live Hermes approvals"
+	default:
+		return ""
+	}
+}
+
+func (s *server) view(a *session, o ndxip.Observation, v preferences.Settings) dashboard {
+	hasSentinel := s.targetClient != nil
 	d := dashboard{
 		Review: a.source.Reviewer != nil, FleetSteps: onboarding.Steps("yinyang"), FleetProgress: v.Tutorials["yinyang"],
 		Report: console.Status(o), Topology: o.Value, CSRF: a.csrf,
 		Demo: a.source.Demo != nil, Connected: a.source.Demo != nil || a.source.Bundle != "" || a.source.Live != nil, HasBundle: a.source.Bundle != "",
+		RealTarget: s.realTargetLabel(), ActionFeedback: a.feedback,
 		Steps: onboarding.Steps("mesh"), States: a.states, Progress: v.Tutorials["mesh"],
 		Sentinel:      a.source.Demo != nil || hasSentinel,
 		SentinelSteps: onboarding.Steps("sentinel"), SentinelProgress: v.Tutorials["sentinel"],
+	}
+	if a.source.Demo != nil {
+		caps := a.source.Demo.Capabilities().Value
+		d.SentinelEdition = m.EditionLabel(caps.Identity.Product)
+		d.SentinelInstance = caps.Identity.ID
+		d.SentinelSource = "DEMO · Synthetic data"
+	} else if s.targetClient != nil {
+		product := "server"
+		if s.targetClient.Companion() {
+			product = "companion"
+		}
+		d.SentinelEdition = m.EditionLabel(product)
+		d.SentinelInstance = s.targetClient.Source().InstanceID
+		d.SentinelSource = "LIVE · " + s.targetClient.Source().ProfileID
+	}
+	switch {
+	case d.Demo:
+		d.DirectoryLabel = "Synthetic demo directory (isolated sandbox)"
+	case a.source.Live != nil && len(d.DirectoryEndpoints) > 0:
+		d.DirectoryLabel = fmt.Sprintf("%d directory voter(s): %s", len(d.DirectoryEndpoints), strings.Join(d.DirectoryEndpoints, ", "))
+	case a.source.Bundle != "":
+		d.DirectoryLabel = "Offline bundle file (directory not contacted)"
+	default:
+		d.DirectoryLabel = "No directory configured"
 	}
 	if batch, err := a.bus.Replay(a.target, 0); err == nil && len(batch) > 0 {
 		d.Cursor = batch[len(batch)-1].ID
@@ -68,13 +119,31 @@ func (a *session) view(o ndxip.Observation, v preferences.Settings, hasSentinel 
 	}
 	if d.Demo {
 		d.Source = m.DemoBanner
+		grantState := "Active"
+		if len(o.Value.Edges) > 0 && o.Value.Edges[0].Revoked {
+			grantState = "Revoked"
+		}
+		relayLeft := "n/a"
+		for _, e := range o.Value.Expiry {
+			if e.Name == "RelayGrant" {
+				rem := e.Remaining(o.ObservedAt).Round(time.Second)
+				if rem <= 0 {
+					relayLeft = "EXPIRED"
+				} else {
+					relayLeft = rem.String()
+				}
+				break
+			}
+		}
+		d.DemoSummary = fmt.Sprintf("Clock +%s · Quorum %s · laptop → crm %s · RelayGrant %s · Snapshot %s",
+			o.SnapshotAge.Round(time.Second), d.VerifiedQuorum, grantState, relayLeft, d.Freshness)
 	}
 	if d.Freshness == "Stale" {
 		d.Warnings = append(d.Warnings, "Stale · Snapshot has expired.")
 	}
 	for _, g := range o.Value.Edges {
 		if g.Revoked {
-			d.Warnings = append(d.Warnings, "Revoked · "+g.From+" → "+g.To+" / "+g.Service)
+			d.Warnings = append(d.Warnings, "Revoked · "+g.FromDisplay()+" → "+g.ToDisplay()+" / "+g.Service)
 		}
 	}
 	if v.HintsEnabled {
@@ -124,22 +193,42 @@ func (a *session) action(action string) error {
 	switch action {
 	case "execution":
 		p.AdvanceExecution()
+		a.feedback = "Advanced simulated Sentinel workflow run to next stage: " + p.Execution().Value.Status + "."
 	case "companion", "server":
 		p.Companion(action == "companion")
+		ed := m.EditionLabel(p.Capabilities().Value.Identity.Product)
+		a.feedback = "Switched simulated Sentinel target to " + ed + ". Click Inspect capabilities below to view its capabilities."
 	case "reset":
 		p.Reset()
 		a.reviewed = nil
 		a.last = m.ApprovalDecision{}
+		a.feedback = "Sample data reset (clock +0s, quorum Verified, laptop → crm Allowed, RelayGrant 1m0s). You are still in Demo Mode — use Exit demo in the top bar to leave."
 	case "advance":
 		p.Advance(30 * time.Second)
+		o := p.Topology()
+		rem := o.Value.Expiry[0].Remaining(o.ObservedAt).Round(time.Second)
+		if rem <= 0 {
+			a.feedback = fmt.Sprintf("Demo clock advanced by 30s (now %s elapsed). RelayGrant is now EXPIRED — laptop → crm is Denied (open Topology → Why or DNS & Expiry to inspect).", o.SnapshotAge.Round(time.Second))
+		} else {
+			a.feedback = fmt.Sprintf("Demo clock advanced by 30s (now %s elapsed). RelayGrant has %s remaining (check DNS & Expiry to watch it count down).", o.SnapshotAge.Round(time.Second), rem)
+		}
 	case "renew":
 		p.Renew()
+		a.feedback = "RelayGrant renewed for another 60s. laptop → crm access is restored if it was expired (check DNS & Expiry or Topology → Why)."
 	case "quorum":
-		p.SetQuorum(p.Topology().Value.Quorum.Verification != m.Verified)
+		next := p.Topology().Value.Quorum.Verification != m.Verified
+		p.SetQuorum(next)
+		if next {
+			a.feedback = "Verified quorum restored to Verified. Directory voters agree on the current snapshot."
+		} else {
+			a.feedback = "Verified quorum switched to Unverified. Admission verdicts now report Unknown / Out of Scope until quorum is verified."
+		}
 	case "revoke":
 		p.Revoke()
+		a.feedback = "Revoked laptop → crm access. Notice crm.example still appears in DNS below, even though service access is Revoked."
 	case "stale":
 		p.SetStale(true)
+		a.feedback = "Snapshot marked Stale. Current admission verdicts now fail closed as Stale until you click Reset sample data."
 	default:
 		return errors.New("Unknown scenario")
 	}
@@ -293,7 +382,7 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
 		http.Error(w, "Cannot save preferences", 500)
 		return
 	}
-	d := a.view(o, v, s.targetClient != nil)
+	d := s.view(a, o, v)
 	d.Strict = s.demo
 	switch route {
 	case "GET /":
@@ -308,11 +397,44 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
 	case "GET /api/expiry":
 		send(project(o, o.Value.Expiry))
 	case "POST /api/why":
+		fromName, toName := m.ShortDeviceID(q.From), m.ShortDeviceID(q.To)
+		for _, p := range o.Value.Peers {
+			if p.ID == q.From || p.Name == q.From {
+				fromName = p.DisplayName()
+			}
+			if p.ID == q.To || p.Name == q.To {
+				toName = p.DisplayName()
+			}
+		}
+		type checkDetail struct {
+			Name    string
+			Passed  bool
+			HintID  string
+			Summary string
+		}
+		details := make([]checkDetail, 0, len(o.Value.Admission.Checks))
+		for _, c := range o.Value.Admission.Checks {
+			details = append(details, checkDetail{Name: c.Name, Passed: c.Passed, HintID: c.HintID, Summary: m.CheckSummary(c.Name, c.Passed)})
+		}
 		send(struct {
 			m.AdmissionExplain
-			Provenance m.Provenance
-			Banner     string
-		}{o.Value.Admission, o.Provenance, o.Banner})
+			FromName, ToName, FromID, ToID, Service string
+			PlainEnglish                            string
+			CheckDetails                            []checkDetail
+			Provenance                              m.Provenance
+			Banner                                  string
+		}{
+			AdmissionExplain: o.Value.Admission,
+			FromName:         fromName,
+			ToName:           toName,
+			FromID:           q.From,
+			ToID:             q.To,
+			Service:          q.Service,
+			PlainEnglish:     o.Value.Admission.PlainEnglish(fromName, toName, q.Service),
+			CheckDetails:     details,
+			Provenance:       o.Provenance,
+			Banner:           o.Banner,
+		})
 	default:
 		http.NotFound(w, r)
 	}

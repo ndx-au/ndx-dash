@@ -46,16 +46,24 @@ func renderRun(reader sentinel.Reader) runView {
 	if caps.Verification == m.Unverified {
 		b.WriteString("! Unverified transport\n")
 	}
-	fmt.Fprintf(&b, "%s · %s · %s\nLedger %t · Dynamic triggers %t\n%s %s / %s\nAllowed %s · %s\nExecution %s · Durable %t · %s\n", c.Identity.Product, c.Identity.ID, strings.Join(c.Features, ", "), c.DurableLedger, c.DynamicTriggers, k.Name, k.Revision, flow.Value.Name, strings.Join(k.Origins, ", "), k.SecretRef, e.ID, e.Durable, e.Status)
-	fmt.Fprintf(&b, "Triggers %s · Stores %s\n", strings.Join(k.Triggers, ", "), strings.Join(k.Stores, ", "))
-	fmt.Fprintf(&b, "License (read-only) %s / %s · %s", l.Tier, l.Edition, l.Status)
+	srcLabel := "LIVE · " + caps.Provenance.ProfileID
+	if caps.Provenance.SourceKind == m.SourceDemo {
+		srcLabel = "DEMO · Synthetic"
+	}
+	fmt.Fprintf(&b, "%s  |  Instance: %s  |  Source: %s\n", m.EditionLabel(c.Identity.Product), c.Identity.ID, srcLabel)
+	fmt.Fprintf(&b, "Capabilities: %s  (Ledger: %t · Dynamic triggers: %t)\n", strings.Join(c.Features, ", "), c.DurableLedger, c.DynamicTriggers)
+	fmt.Fprintf(&b, "Kit & Flow:   %s %s / %s\n", k.Name, k.Revision, flow.Value.Name)
+	fmt.Fprintf(&b, "Origins:      %s\n", strings.Join(k.Origins, ", "))
+	fmt.Fprintf(&b, "Secret:       %s\n", k.SecretRef)
+	fmt.Fprintf(&b, "Triggers:     %s · Stores: %s\n", strings.Join(k.Triggers, ", "), strings.Join(k.Stores, ", "))
+	fmt.Fprintf(&b, "License:      %s / %s · %s", l.Tier, l.Edition, l.Status)
 	if !l.Expires.IsZero() {
 		fmt.Fprintf(&b, " · expires %s", l.Expires.Format(time.DateOnly))
 	}
 	if !l.Grace.IsZero() {
 		fmt.Fprintf(&b, " · grace %s", l.Grace.Format(time.DateOnly))
 	}
-	b.WriteString("\nRecent logs")
+	fmt.Fprintf(&b, "\n\nRun Details:  %s · Flow %s · Durable %t · Status: %s\nExecution Logs:", e.ID, e.Flow, e.Durable, e.Status)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	var logs <-chan m.Observation[m.LogEntry]

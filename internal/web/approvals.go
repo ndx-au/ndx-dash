@@ -75,11 +75,11 @@ func (s *server) approvals(w http.ResponseWriter, r *http.Request, a *session) {
 			p.Companion(true)
 			o := p.Capabilities()
 			step = evidence(o, onboarding.Evidence{Interaction: "companion", Capabilities: &o.Value})
-			out.Message = "snlite · CRM Companion · companion · local-only · dynamic triggers disabled · " + strings.Join(o.Value.Features, ", ")
+			out.Message = "Sentinel Companion Edition (local snlite · instance " + o.Value.Identity.ID + " · DEMO simulated) · Local-only access · Dynamic triggers disabled · Capabilities: " + strings.Join(o.Value.Features, ", ")
 		} else {
 			o := p.Kit()
 			step = evidence(o, onboarding.Evidence{Interaction: "origins", Kit: &o.Value})
-			out.Message = o.Value.Revision + " · Allowlisted origin " + o.Value.Origins[0] + " · " + o.Value.SecretRef
+			out.Message = "Customer Sync kit (" + o.Value.Revision + " · DEMO simulated) · Allowed outbound origin: " + o.Value.Origins[0] + " · Opaque secret handle: " + o.Value.SecretRef + " (raw credentials are never exposed)"
 		}
 	case r.Method == "POST":
 		id, action, ok := strings.Cut(strings.TrimPrefix(path, "/"), "/")

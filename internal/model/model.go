@@ -62,19 +62,73 @@ func Observe[T any](p Provenance, now time.Time, v T) Observation[T] {
 }
 
 type Site struct{ ID, Name string }
-type Peer struct{ ID, SiteID string }
-type GrantEdge struct {
-	From, To, Service string
-	Revoked           bool
+type Peer struct {
+	ID     string
+	Name   string `json:",omitempty"`
+	SiteID string
 }
+
+func ShortDeviceID(id string) string {
+	if len(id) <= 18 {
+		return id
+	}
+	return id[:12] + "…" + id[len(id)-4:]
+}
+
+func (p Peer) DisplayName() string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return ShortDeviceID(p.ID)
+}
+
+func (p Peer) ShortID() string { return ShortDeviceID(p.ID) }
+
+type GrantEdge struct {
+	From     string
+	FromName string `json:",omitempty"`
+	To       string
+	ToName   string `json:",omitempty"`
+	Service  string
+	Revoked  bool
+}
+
+func (g GrantEdge) FromDisplay() string {
+	if g.FromName != "" {
+		return g.FromName
+	}
+	return ShortDeviceID(g.From)
+}
+
+func (g GrantEdge) ToDisplay() string {
+	if g.ToName != "" {
+		return g.ToName
+	}
+	return ShortDeviceID(g.To)
+}
+
 type QuorumStatus struct {
 	Reachable    bool
 	Verification VerificationState
 }
-type DNSRecord struct{ Name, Target string }
+type DNSRecord struct {
+	Name       string
+	Target     string
+	TargetName string `json:",omitempty"`
+}
+
+func (d DNSRecord) TargetDisplay() string {
+	if d.TargetName != "" {
+		return d.TargetName
+	}
+	return ShortDeviceID(d.Target)
+}
+
 type ExpiryItem struct {
-	Name    string
-	Expires time.Time
+	Name      string
+	Subject   string `json:",omitempty"`
+	Authority string `json:",omitempty"`
+	Expires   time.Time
 }
 type AdmissionExplain struct {
 	Verdict string
@@ -83,16 +137,32 @@ type AdmissionExplain struct {
 	Reason  string
 }
 type Topology struct {
-	Generation uint64
-	Services   []Service
-	Warnings   []string
-	Sites      []Site
-	Peers      []Peer
-	Edges      []GrantEdge
-	Quorum     QuorumStatus
-	DNS        []DNSRecord
-	Expiry     []ExpiryItem
-	Admission  AdmissionExplain
+	Generation         uint64
+	Authority          string   `json:",omitempty"`
+	Viewer             string   `json:",omitempty"`
+	DirectoryEndpoints []string `json:",omitempty"`
+	Services           []Service
+	Warnings           []string
+	Sites              []Site
+	Peers              []Peer
+	Edges              []GrantEdge
+	Quorum             QuorumStatus
+	DNS                []DNSRecord
+	Expiry             []ExpiryItem
+	Admission          AdmissionExplain
+}
+
+func EditionLabel(product string) string {
+	switch product {
+	case "server":
+		return "Sentinel Server Edition"
+	case "companion":
+		return "Sentinel Companion Edition"
+	case "":
+		return "NDX Sentinel"
+	default:
+		return "NDX Sentinel (" + product + ")"
+	}
 }
 type SentinelIdentity struct{ ID, Product string }
 type SentinelCapabilities struct {

@@ -336,3 +336,44 @@ func TestPublicHostAndStreamsFlags(t *testing.T) {
 		t.Fatalf("expected --streams dependency error, got %v", err)
 	}
 }
+
+func TestWalkthroughLegibilityChecks(t *testing.T) {
+	// Start from offline real bundle so Exit demo points to a real target.
+	b := openBrowser(t, fixture(t))
+	htmlLive := b.call("/", "")
+	for _, want := range []string{
+		"GUIDED TUTORIAL 1 OF 3",
+		"Sentinel Server Edition",
+		"Data source",
+		"View source details",
+		"Directory consensus (Raft) history",
+		"Scope &amp; trust authority:",
+		"bundle-*.ndx",
+		"pin.json",
+		"What is C3?",
+	} {
+		if !strings.Contains(htmlLive, want) {
+			t.Fatalf("missing expected legibility copy %q", want)
+		}
+	}
+	// Check peer names resolved in bundle topology (not raw ndi: only).
+	if !strings.Contains(htmlLive, "<strong>laptop</strong>") || !strings.Contains(htmlLive, "<strong>crm</strong>") {
+		t.Fatal("expected human peer names laptop and crm in topology")
+	}
+	// Enter demo mode, test immediate action feedback and Exit demo button.
+	b.call("/api/source/switch", `{"source":"demo"}`)
+	b.action("advance")
+	htmlDemo := b.call("/", "")
+	for _, want := range []string{"Exit demo", "Reset sample data", "Demo clock advanced by 30s", "RelayGrant has 30s remaining"} {
+		if !strings.Contains(htmlDemo, want) {
+			t.Fatalf("missing demo orientation/feedback %q", want)
+		}
+	}
+	// Verify plain-English Why response.
+	whyRaw := b.call("/api/why", direction)
+	for _, want := range []string{"PlainEnglish", "laptop is allowed to reach https on crm", "CheckDetails"} {
+		if !strings.Contains(whyRaw, want) {
+			t.Fatalf("missing plain-English Why payload %q in %s", want, whyRaw)
+		}
+	}
+}

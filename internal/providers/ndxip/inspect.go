@@ -222,7 +222,13 @@ func explainGrant(t *admission.Table, g w.ServiceGrant, rs records, f m.Freshnes
 }
 func device(id w.ID) string { return identity.DeviceID(id).String() }
 func normalize(rs records, pin enrollment.Pin, source m.Provenance, now time.Time) Observation {
-	o := m.Observe(source, now, m.Topology{Generation: pin.Generation})
+	o := m.Observe(source, now, m.Topology{
+		Generation: pin.Generation,
+		Authority:  fmt.Sprintf("Network %x · Root %x · Mode %d", pin.Network[:4], pin.Authority.Root[:4], pin.OnlineMode),
+	})
+	if pin.OnlineMode == 0 {
+		o.Value.Viewer = "Offline bundle archive (all recorded peers)"
+	}
 	o.Verification = m.Verified
 	o.Freshness = m.Fresh
 	v := &o.Value
@@ -233,35 +239,84 @@ func normalize(rs records, pin enrollment.Pin, source m.Provenance, now time.Tim
 		sites[s.Subnet] = string(s.Label)
 		v.Sites = append(v.Sites, m.Site{ID: string(s.Label), Name: string(s.Label)})
 	}
-	for _, r := range ordered(rs) {
-		name := ""
+	orderedRecords := ordered(rs)
+	labels := map[w.ID]string{}
+	nodeSite := map[w.ID]string{}
+	for _, r := range orderedRecords {
+		if x, ok := r.Body.Fields.(w.IPNodeRecord); ok {
+			labels[x.Device] = string(x.Label)
+			nodeSite[x.Device] = sites[x.Subnet]
+		}
+	}
+	labelFor := func(id w.ID) string {
+		if l := labels[id]; l != "" {
+			return l
+		}
+		return m.ShortDeviceID(device(id))
+	}
+	for _, r := range orderedRecords {
+		name, subject, authority := "", "", "Network authority"
 		switch x := r.Body.Fields.(type) {
 		case w.IPNodeRecord:
 			id := device(x.Device)
 			site := sites[x.Subnet]
-			v.Peers = append(v.Peers, m.Peer{ID: id, SiteID: site})
-			v.DNS = append(v.DNS, m.DNSRecord{Name: string(x.Label) + "." + site, Target: id})
+			label := string(x.Label)
+			v.Peers = append(v.Peers, m.Peer{ID: id, Name: label, SiteID: site})
+			v.DNS = append(v.DNS, m.DNSRecord{Name: label + "." + site, Target: id, TargetName: label})
 		case w.ServiceRecord:
 			v.Services = append(v.Services, m.Service{Provider: device(rs[x.Node].Body.Fields.(w.IPNodeRecord).Device), Name: string(x.Name), Port: uint16(x.Port)})
 		case w.ServiceGrant:
 			name = "ServiceGrant"
+			authority = "Network authority"
 			if s, ok := rs[x.Service].Body.Fields.(w.ServiceRecord); ok {
-				v.Edges = append(v.Edges, m.GrantEdge{From: device(x.Client), To: device(x.Limits.Audience), Service: string(s.Name), Revoked: slices.Contains(pin.Denied, x.Client) || slices.Contains(pin.Denied, x.Limits.Audience)})
+				fromLabel, toLabel := labelFor(x.Client), labelFor(x.Limits.Audience)
+				subject = fromLabel + " → " + toLabel + " · " + string(s.Name)
+				v.Edges = append(v.Edges, m.GrantEdge{
+					From:     device(x.Client),
+					FromName: fromLabel,
+					To:       device(x.Limits.Audience),
+					ToName:   toLabel,
+					Service:  string(s.Name),
+					Revoked:  slices.Contains(pin.Denied, x.Client) || slices.Contains(pin.Denied, x.Limits.Audience),
+				})
+			} else {
+				subject = labelFor(x.Client) + " → " + labelFor(x.Limits.Audience)
 			}
 		case w.IPCapability:
 			name = "IPCapability"
+			authority = "Site authority"
+			if g, ok := rs[x.Grant].Body.Fields.(w.ServiceGrant); ok {
+				subject = labelFor(g.Client) + " → " + labelFor(g.Limits.Audience)
+				if s, ok := rs[x.Service].Body.Fields.(w.ServiceRecord); ok {
+					subject += " · " + string(s.Name)
+				}
+			} else if s, ok := rs[x.Service].Body.Fields.(w.ServiceRecord); ok {
+				subject = "Service " + string(s.Name)
+			} else {
+				subject = "IP capability"
+			}
 		case w.RelayGrant:
 			name = "RelayGrant"
+			authority = "Network authority"
+			subject = labelFor(x.Device) + " via " + labelFor(x.Server)
 		case w.SiteAuthorityCert:
 			name = "SiteAuthorityCert"
+			authority = "Network root authority"
+			if st := sites[x.Subnet]; st != "" {
+				subject = "Site " + st + " authority"
+			} else {
+				subject = "Site authority certificate"
+			}
 		case w.StaticBundle, w.PeerView:
 			if r.Body.Kind == w.KindStaticBundle || pin.OnlineMode != 0 {
 				name = "Snapshot"
+				authority = "Directory authority"
+				subject = fmt.Sprintf("Mesh snapshot · Generation %d", pin.Generation)
 				o.SnapshotAge = now.Sub(time.Unix(int64(r.Body.Start), 0))
 			}
 		}
 		if name != "" {
-			v.Expiry = append(v.Expiry, m.ExpiryItem{Name: name, Expires: time.Unix(int64(r.Body.End), 0)})
+			v.Expiry = append(v.Expiry, m.ExpiryItem{Name: name, Subject: subject, Authority: authority, Expires: time.Unix(int64(r.Body.End), 0)})
 		}
 	}
 	return o

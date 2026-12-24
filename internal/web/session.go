@@ -38,6 +38,7 @@ type session struct {
 	engine        *onboarding.Engine
 	states        map[string]onboarding.State
 	timeline      []string
+	feedback      string
 }
 
 func (s *server) start() (*session, error) {
@@ -106,6 +107,7 @@ func (s *server) switchCluster(a *session, clusterID string) error {
 	a.engine = onboarding.New(p)
 	a.states = map[string]onboarding.State{}
 	a.timeline = nil
+	a.feedback = ""
 	a.reviewed = nil
 	a.last = m.ApprovalDecision{}
 	cachedObs.Provenance = p
@@ -183,6 +185,7 @@ func (s *server) switchTo(a *session, practice bool) error {
 	a.engine = onboarding.New(p)
 	a.states = map[string]onboarding.State{}
 	a.timeline = nil
+	a.feedback = ""
 	a.reviewed = nil
 	a.last = m.ApprovalDecision{}
 	ev := events.Event{Topic: "source", Payload: "changed", Provenance: p, Timestamp: time.Now()}

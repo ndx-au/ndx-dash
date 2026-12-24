@@ -47,10 +47,12 @@ func (s Source) Read(q *m.Query) (ndxip.Observation, error) {
 type Report struct {
 	Provenance                                              m.Provenance
 	Source, Banner, Freshness, Verification, VerifiedQuorum string
+	Authority, Viewer                                       string
+	DirectoryEndpoints                                      []string
 	Generation                                              uint64
 	SnapshotAge                                             time.Duration
 	DirectoryReachable                                      bool
-	PeerCount, ServiceCount                                 int
+	PeerCount, ServiceCount, EdgeCount                      int
 	Expiry                                                  []m.ExpiryItem
 	Warnings                                                []string
 }
@@ -61,10 +63,12 @@ func Status(o ndxip.Observation) Report {
 	return Report{
 		Provenance: o.Provenance, Source: []string{"Unknown", "DEMO", "OFFLINE", "LIVE"}[o.Provenance.SourceKind], Banner: o.Banner,
 		Freshness:    []string{"Unknown", "Fresh", "Stale"}[o.Freshness],
-		Verification: verify[o.Verification], VerifiedQuorum: verify[v.Quorum.Verification], Generation: v.Generation,
+		Verification: verify[o.Verification], VerifiedQuorum: verify[v.Quorum.Verification],
+		Authority: v.Authority, Viewer: v.Viewer, DirectoryEndpoints: v.DirectoryEndpoints,
+		Generation:         v.Generation,
 		SnapshotAge:        o.SnapshotAge,
 		DirectoryReachable: v.Quorum.Reachable,
-		PeerCount:          len(v.Peers), ServiceCount: len(v.Services),
+		PeerCount:          len(v.Peers), ServiceCount: len(v.Services), EdgeCount: len(v.Edges),
 		Expiry: v.Expiry, Warnings: v.Warnings,
 	}
 }
@@ -73,16 +77,44 @@ func Overview(o ndxip.Observation) string {
 	r := Status(o)
 	reach := fmt.Sprint(r.DirectoryReachable)
 	if r.Source == "OFFLINE" {
-		reach = "not probed"
+		reach = "not probed (offline file)"
 	}
-	return fmt.Sprintf("Generation %d   Snapshot age %s   %s\nVerification  %s\nDirectory Reachable  %s\nVerified Quorum      %s\n\n%d peers   %d services", r.Generation, r.SnapshotAge.Round(time.Second), r.Freshness, r.Verification, reach, r.VerifiedQuorum, r.PeerCount, r.ServiceCount)
+	dir := "local file"
+	if len(r.DirectoryEndpoints) > 0 {
+		dir = strings.Join(r.DirectoryEndpoints, ", ")
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Mesh Snapshot · Generation %d   Age %s   %s\n", r.Generation, r.SnapshotAge.Round(time.Second), r.Freshness)
+	fmt.Fprintf(&b, "Signature Verification  %s\n", r.Verification)
+	fmt.Fprintf(&b, "Directory Reachable     %s (%s)\n", reach, dir)
+	fmt.Fprintf(&b, "Verified Quorum         %s\n", r.VerifiedQuorum)
+	fmt.Fprintf(&b, "Data Source             %s · %s / %s\n", r.Source, r.Provenance.ProfileID, r.Provenance.InstanceID)
+	if r.Viewer != "" {
+		fmt.Fprintf(&b, "Scope / Viewer          %s\n", r.Viewer)
+	}
+	if r.Authority != "" {
+		fmt.Fprintf(&b, "Authority               %s\n", r.Authority)
+	}
+	fmt.Fprintf(&b, "\nInventory: %d peers   %d services   %d grants", r.PeerCount, r.ServiceCount, r.EdgeCount)
+	return b.String()
 }
 
 func DNS(v m.Topology) string {
 	var b strings.Builder
-	b.WriteString("DNS discovery only\n")
+	b.WriteString("Mesh DNS discovery (finding a peer does NOT grant service access)\n")
+	if v.Viewer != "" {
+		fmt.Fprintf(&b, "Scope: %s", v.Viewer)
+		if v.Authority != "" {
+			fmt.Fprintf(&b, " · %s", v.Authority)
+		}
+		b.WriteByte('\n')
+	}
 	for _, d := range v.DNS {
-		fmt.Fprintf(&b, "  %s -> %s\n", d.Name, d.Target)
+		target := d.TargetDisplay()
+		if d.TargetName != "" && d.Target != "" && d.TargetName != d.Target {
+			target = fmt.Sprintf("%s (%s)", d.TargetName, m.ShortDeviceID(d.Target))
+		}
+		fmt.Fprintf(&b, "  %s -> %s\n", d.Name, target)
 	}
 	return b.String()
 }
@@ -90,11 +122,22 @@ func DNS(v m.Topology) string {
 func Peers(v m.Topology) string {
 	var b strings.Builder
 	for _, p := range v.Peers {
-		fmt.Fprintf(&b, "Site %-10s %s\n", p.SiteID, p.ID)
+		label := p.DisplayName()
+		if p.Name != "" && p.Name != p.ID {
+			label = fmt.Sprintf("%s (%s)", p.Name, p.ShortID())
+		}
+		fmt.Fprintf(&b, "Site %-10s %s\n", p.SiteID, label)
 	}
 	b.WriteString(DNS(v))
 	for _, s := range v.Services {
-		fmt.Fprintf(&b, "Service %s:%d on %s\n", s.Name, s.Port, s.Provider)
+		provider := s.Provider
+		for _, p := range v.Peers {
+			if p.ID == s.Provider {
+				provider = p.DisplayName()
+				break
+			}
+		}
+		fmt.Fprintf(&b, "Service %s:%d on %s\n", s.Name, s.Port, provider)
 	}
 	b.WriteString("Directional grants (use :why for current authorization)\n")
 	for _, g := range v.Edges {
@@ -102,34 +145,45 @@ func Peers(v m.Topology) string {
 		if g.Revoked {
 			state = "Revoked"
 		}
-		fmt.Fprintf(&b, "  %s -> %s  %s [%s]\n", g.From, g.To, g.Service, state)
+		fmt.Fprintf(&b, "  %s -> %s  %s [%s]\n", g.FromDisplay(), g.ToDisplay(), g.Service, state)
 	}
 	return b.String()
 }
 
 func Radar(o ndxip.Observation) string {
 	var b strings.Builder
-	b.WriteString("Trust / certificate / grant / relay expiries\n")
+	b.WriteString("Trust, certificate, grant, and relay expiries\n")
+	if o.Value.Authority != "" {
+		fmt.Fprintf(&b, "Authority: %s\n", o.Value.Authority)
+	}
 	for _, e := range o.Value.Expiry {
 		left := e.Remaining(o.ObservedAt).Round(time.Second)
 		label := left.String()
 		if left <= 0 {
 			label = "EXPIRED"
 		}
-		fmt.Fprintf(&b, "  %-22s %s\n", e.Name, label)
+		if e.Subject != "" {
+			fmt.Fprintf(&b, "  %-18s %-32s %s\n", e.Name, e.Subject, label)
+		} else {
+			fmt.Fprintf(&b, "  %-22s %s\n", e.Name, label)
+		}
 	}
 	return b.String()
 }
 
 func Why(a m.AdmissionExplain) string {
+	return WhyFor("", "", "", a)
+}
+
+func WhyFor(from, to, service string, a m.AdmissionExplain) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n%s\n", a.Verdict, a.Reason)
+	fmt.Fprintf(&b, "%s\n%s\n", a.Verdict, a.PlainEnglish(from, to, service))
 	for _, c := range a.Checks {
 		mark := "FAIL"
 		if c.Passed {
 			mark = "PASS"
 		}
-		fmt.Fprintf(&b, "  %s  %s\n", mark, c.Name)
+		fmt.Fprintf(&b, "  %s  %-18s %s\n", mark, c.Name, m.CheckSummary(c.Name, c.Passed))
 	}
 	return b.String()
 }

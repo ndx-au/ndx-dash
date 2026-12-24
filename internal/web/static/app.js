@@ -6,6 +6,9 @@ let selected, logController
 function layout() {
   $('#side').hidden = drawer.hidden && !tutorial.open
 }
+function clearSelected() {
+  for (const el of document.querySelectorAll('.selected-row')) el.classList.remove('selected-row')
+}
 function navigate() {
   logController?.abort()
   const section = [...document.querySelectorAll('section')].find(s => '#' + s.id === location.hash) || $('#welcome')
@@ -15,6 +18,7 @@ function navigate() {
     else a.removeAttribute('aria-current')
   }
   drawer.hidden = true
+  clearSelected()
   selected = null
   layout()
   window.scrollTo(0,0)
@@ -42,16 +46,28 @@ async function post(path, input = {}) {
   if (!response.ok) throw Error(await response.text())
   return response.json()
 }
-function show(title, lines) {
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag)
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'className') node.className = v
+    else if (k === 'textContent') node.textContent = v
+    else node.setAttribute(k, v)
+  }
+  for (const c of children) {
+    if (c == null) continue
+    node.append(typeof c === 'string' ? document.createTextNode(c) : c)
+  }
+  return node
+}
+function showNodes(title, nodes) {
   $('#direction').textContent = title
-  $('#verdict').replaceChildren(...lines.map(text => {
-    const p = document.createElement('p')
-    p.textContent = text
-    return p
-  }))
+  $('#verdict').replaceChildren(...nodes)
   drawer.hidden = false
   layout()
-  drawer.focus()
+  drawer.focus({preventScroll: true})
+}
+function show(title, lines) {
+  showNodes(title, lines.map(text => el('p', {textContent: text})))
 }
 async function reload(path, input, hash) {
   events.close()
@@ -67,7 +83,7 @@ async function inspect(data) {
     'SourceOffline · ' + s.Verification + ' · ' + s.Freshness,
     'Generation ' + s.Generation + ' · ' + s.PeerCount + ' peers · ' + s.ServiceCount + ' services',
     ...(s.Warnings || []),
-    ...(o.Value.Edges || []).map(g => g.From + ' → ' + g.To + ' / ' + g.Service + (g.Revoked ? ' · Revoked' : '')),
+    ...(o.Value.Edges || []).map(g => (g.FromName || g.From) + ' → ' + (g.ToName || g.To) + ' / ' + g.Service + (g.Revoked ? ' · Revoked' : '')),
     JSON.stringify(o.Value,null,2)
   ].join('\n')
 }
@@ -77,6 +93,38 @@ if ($('form')) $('form').onsubmit = e => {
 }
 if ($('#cluster-select')) $('#cluster-select').onchange = e => {
   reload('clusters/switch',{cluster_id:e.target.value},'overview').catch(fail)
+}
+function editionName(product) {
+  if (product === 'server') return 'Sentinel Server Edition'
+  if (product === 'companion') return 'Sentinel Companion Edition'
+  return product ? 'NDX Sentinel (' + product + ')' : 'NDX Sentinel'
+}
+function renderWhy(a, d) {
+  const fromName = a.FromName || d.fromName || d.from
+  const toName = a.ToName || d.toName || d.to
+  const cls = a.Allowed ? 'verdict-pill verdict-ok' : (a.Verdict === 'Stale' || a.Verdict === 'Unknown / Out of Scope' ? 'verdict-pill verdict-warn' : 'verdict-pill verdict-bad')
+  const nodes = [
+    el('span', {className: cls, textContent: a.Verdict}),
+    el('p', {textContent: a.PlainEnglish || a.Reason}),
+  ]
+  const details = a.CheckDetails || (a.Checks || []).map(c => ({Name: c.Name, Passed: c.Passed, Summary: ''}))
+  const ul = el('ul', {className: 'check-list'})
+  for (const c of details) {
+    const li = el('li', {},
+      el('strong', {textContent: (c.Passed ? '✓ Pass · ' : '✗ Fail · ') + c.Name}),
+      c.Summary ? el('small', {textContent: c.Summary}) : null
+    )
+    ul.append(li)
+  }
+  nodes.push(el('h3', {textContent: 'Verification checks'}), ul)
+  const tech = el('details', {},
+    el('summary', {textContent: 'Technical identifiers'}),
+    el('p', {}, el('strong', {textContent: 'Source: '}), el('code', {textContent: fromName + ' (' + (a.FromID || d.from) + ')'})),
+    el('p', {}, el('strong', {textContent: 'Target: '}), el('code', {textContent: toName + ' (' + (a.ToID || d.to) + ')'})),
+    el('p', {}, el('strong', {textContent: 'Service: '}), el('code', {textContent: a.Service || d.service}))
+  )
+  nodes.push(tech)
+  showNodes(fromName + ' → ' + toName + ' · ' + (a.Service || d.service), nodes)
 }
 async function click(b) {
   const d = b.dataset
@@ -100,11 +148,13 @@ async function click(b) {
   }
   if (d.read) return supervise(d.read)
   if (d.from) {
+    clearSelected()
     selected = b
-    const a = await post('why',d)
+    const row = b.closest('tr') || b
+    row.classList.add('selected-row')
+    const a = await post('why',{from: d.from, to: d.to, service: d.service})
     if (selected !== b) return
-    show('Edge grant · ' + d.from + ' → ' + d.to + ' / ' + d.service,
-      [a.Verdict,a.Reason,...a.Checks.map(c => (c.Passed ? '✓ Pass · ' : '✗ Fail · ') + c.Name)])
+    renderWhy(a, d)
     const state = await (await fetch('/api/onboarding')).json()
     if (state.Provenance.Generation !== generation) return location.reload()
     for (const li of tutorial.querySelectorAll('li')) li.querySelector('strong').textContent = state.States[li.dataset.check] === 'completed' ? '✓ Completed' : (state.States[li.dataset.check] || '')
@@ -112,17 +162,32 @@ async function click(b) {
     counts[0].textContent = 'Practised in demo · ' + Object.keys(state.Progress.demo_completed || {}).length + '/4'
     counts[1].textContent = 'Verified on real target · ' + Object.keys(state.Progress.real_verified || {}).length + '/4'
   } else if (d.peer) {
+    clearSelected()
     selected = b
+    const row = b.closest('tr') || b
+    row.classList.add('selected-row')
+    const peerName = d.peerName || d.peer
     const flows = [...document.querySelectorAll('.edge')].filter(e => [e.dataset.from,e.dataset.to].includes(d.peer))
-    show('Peer · ' + d.peer,flows.length ? flows.map(e => e.getAttribute('aria-label').slice(4)) : ['No recorded grants'])
-  } else if (d.source) await reload('source/switch',d,'overview')
-  else if (d.action) await reload('demo/action',d,d.action === 'revoke' ? 'dns' : '')
-  else if (d.step) await reload('onboarding/step',d,d.step === 'source' ? 'topology' : '')
+    const nodes = [
+      el('p', {}, el('strong', {textContent: 'Full device ID: '}), el('code', {textContent: d.peer})),
+      el('h3', {textContent: 'Connected grants (' + flows.length + ')'}),
+      ...(flows.length ? flows.map(e => el('p', {textContent: e.getAttribute('aria-label').slice(4)})) : [el('p', {textContent: 'No recorded grants for this peer.'})])
+    ]
+    showNodes('Peer · ' + peerName, nodes)
+  } else if (d.source) await reload('source/switch',{source: d.source},'overview')
+  else if (d.action) await reload('demo/action',{action: d.action},d.action === 'revoke' ? 'dns' : '')
+  else if (d.step) await reload('onboarding/step',{step: d.step},d.step === 'source' ? 'topology' : '')
   else switch (b.id) {
-    case 'close': drawer.hidden = true; layout(); selected?.focus(); selected = null; break
+    case 'close':
+      drawer.hidden = true
+      clearSelected()
+      layout()
+      selected?.focus({preventScroll: true})
+      selected = null
+      break
     case 'configured': await inspect(); break
     case 'hints': await reload('preferences/hints',{enabled:b.textContent.includes('OFF')}); break
-    case 'help': tutorial.open = !tutorial.open; layout(); if (tutorial.open) tutorial.querySelector('summary').focus(); break
+    case 'help': tutorial.open = !tutorial.open; layout(); if (tutorial.open) tutorial.querySelector('summary').focus({preventScroll: true}); break
     case 'start':
       sessionStorage.tutorial = 'open'
       tutorial.open = true
@@ -150,6 +215,15 @@ function subscribe() {
 }
 subscribe()
 
+function metaDL(pairs) {
+  const dl = el('dl', {className: 'meta-grid'})
+  for (const [k, v] of pairs) {
+    if (v === '' || v == null) continue
+    dl.append(el('div', {}, el('dt', {textContent: k}), el('dd', {textContent: String(v)})))
+  }
+  return dl
+}
+
 async function supervise(path) {
   const panel = $('#sn-' + path)
   const headers = {'X-CSRF-Token':document.body.dataset.token,'X-Generation':String(generation)}
@@ -168,7 +242,7 @@ async function supervise(path) {
     $('#sn-progress').textContent = 'Demo ' + Object.keys(p.demo_completed || {}).length +
       '/4 · Verified ' + Object.keys(p.real_verified || {}).length + '/4'
   }
-  panel.textContent = 'Reading…'
+  panel.replaceChildren(el('p', {className: 'muted', textContent: 'Reading…'}))
   $('#error').textContent = ''
   let signal
   if (path === 'executions') {
@@ -181,27 +255,81 @@ async function supervise(path) {
     const obs = result.Kit || result
     if (obs.Provenance.Generation !== generation) return location.reload()
     const v = obs.Value
-    const warning = obs.Verification === 0 ? 'Unverified · ' : ''
+    const sourceLabel = obs.Banner ? 'DEMO · Synthetic' : ('LIVE · ' + obs.Provenance.ProfileID)
+    const warnNode = obs.Verification === 0 ? el('p', {className: 'warning', textContent: 'Unverified transport — treat as advisory.'}) : null
     switch (path) {
-      case 'overview':
-        panel.textContent = warning + v.Identity.Product + ' · ' + (v.Operations || v.Features).join(', ') +
-          '\nDurable ledger ' + v.durable_ledger + ' · Dynamic triggers ' + v.dynamic_triggers
+      case 'overview': {
+        const ed = editionName(v.Identity.Product)
+        if ($('#sn-edition')) $('#sn-edition').textContent = ed
+        if ($('#sn-instance')) $('#sn-instance').textContent = v.Identity.ID || obs.Provenance.InstanceID
+        const ops = v.Operations || v.Features || []
+        const workflowOps = ops.filter(x => ['kits','flows','executions','logs'].includes(x))
+        const govOps = ops.filter(x => !workflowOps.includes(x))
+        panel.replaceChildren(
+          ...(warnNode ? [warnNode] : []),
+          metaDL([
+            ['Edition', ed],
+            ['Instance', v.Identity.ID || obs.Provenance.InstanceID],
+            ['Data source', sourceLabel]
+          ]),
+          el('div', {className: 'group-grid'},
+            el('div', {className: 'group-card'},
+              el('h3', {textContent: 'Workflows & Durability'}),
+              el('p', {textContent: 'Supported operations: ' + (workflowOps.length ? workflowOps.join(', ') : ops.join(', '))}),
+              el('p', {textContent: 'Durable execution ledger: ' + (v.durable_ledger ? 'Enabled' : 'Disabled')})
+            ),
+            el('div', {className: 'group-card'},
+              el('h3', {textContent: 'Triggers & Governance'}),
+              el('p', {textContent: 'Dynamic external triggers: ' + (v.dynamic_triggers ? 'Enabled (Server Edition)' : 'Disabled (local Companion mode)')}),
+              el('p', {textContent: 'Governance APIs: ' + (govOps.length ? govOps.join(', ') : 'Read-only status')})
+            )
+          )
+        )
         break
-      case 'kits':
-        panel.textContent = warning + v.Name + ' · ' + v.Revision + ' / ' + result.Flow.Value.Name +
-          (obs.CompatMode ? ' · Compatibility mode' : '') + '\nAllowed origins ' + (v.Origins || []).join(', ') + '\n' + v.secret_ref +
-          '\nTriggers ' + (v.Triggers || []).join(', ') + ' · Stores ' + (v.Stores || []).join(', ')
+      }
+      case 'kits': {
+        panel.replaceChildren(
+          ...(warnNode ? [warnNode] : []),
+          metaDL([
+            ['Kit', v.Name + ' (' + v.Revision + ')'],
+            ['Flow', result.Flow.Value.Name],
+            ['Data source', sourceLabel + (obs.CompatMode ? ' · Compatibility mode' : '')],
+            ['Allowed outbound origins', (v.Origins || []).join(', ') || 'None'],
+            ['Opaque secret handle', v.secret_ref || 'None'],
+            ['Triggers', (v.Triggers || []).join(', ') || 'Manual'],
+            ['Stores', (v.Stores || []).join(', ') || 'None']
+          ])
+        )
         break
-      case 'license':
-        panel.textContent = warning + [v.Tier,v.Edition,v.Product,v.Status].filter(Boolean).join(' / ') +
-          ['Expires','Grace'].map(k => v[k].startsWith('0001') ? '' : '\n' + k + ' ' + v[k]).join('')
+      }
+      case 'license': {
+        panel.replaceChildren(
+          ...(warnNode ? [warnNode] : []),
+          metaDL([
+            ['Edition', editionName(v.Product)],
+            ['Tier / Plan', [v.Tier, v.Edition].filter(Boolean).join(' / ')],
+            ['Status', v.Status],
+            ['Data source', sourceLabel],
+            ['Expires', v.Expires && !v.Expires.startsWith('0001') ? v.Expires : 'Not set'],
+            ['Grace period', v.Grace && !v.Grace.startsWith('0001') ? v.Grace : 'None']
+          ])
+        )
         break
+      }
       case 'executions': {
-        panel.textContent = warning + v.ID + ' · ' + v.Flow + ' · Durable ' + v.Durable + ' · ' + v.Status
+        const summary = metaDL([
+          ['Run ID', v.ID],
+          ['Flow', v.Flow],
+          ['Current status', v.Status],
+          ['Durable ledger', v.Durable ? 'Yes (survives restart)' : 'No'],
+          ['Data source', sourceLabel]
+        ])
+        const logHeading = el('h3', {textContent: 'Execution logs'})
+        const logList = el('ul', {className: 'log-list'})
+        panel.replaceChildren(...(warnNode ? [warnNode] : []), summary, logHeading, logList)
         const stream = await read('executions/' + encodeURIComponent(v.ID) + '/logs',signal)
         const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader()
         let pending = ''
-        const title = panel.textContent
         const lines = []
         await progress()
         while (true) {
@@ -214,19 +342,22 @@ async function supervise(path) {
           const parts = (pending + value).split('\n')
           pending = parts.pop()
           for (const part of parts) {
+            if (!part) continue
             const line = JSON.parse(part)
             if (line.Provenance.Generation !== generation) return location.reload()
-            lines.push(line.Value.Message)
+            lines.push({msg: line.Value.Message, at: line.Value.Time})
             if (lines.length > 100) lines.shift()
           }
-          panel.textContent = [title,...lines].join('\n')
+          logList.replaceChildren(...lines.map((row, idx) =>
+            el('li', {textContent: (idx + 1) + '. ' + row.msg + (row.at && !row.at.startsWith('0001') ? '  [' + row.at + ']' : '')})
+          ))
         }
       }
     }
     await progress()
   } catch (error) {
     if (signal?.aborted) return
-    panel.textContent = 'Read unavailable'
+    panel.replaceChildren(el('p', {className: 'warning', textContent: 'Read unavailable'}))
     throw error
   }
 }
@@ -252,52 +383,72 @@ async function fleet(step) {
     data = await response.json()
   } else data = await post('approvals/' + step)
   fleetProgress(data.States)
-  if (data.Message) box.textContent = data.Message
-  else if (!data.Requests?.length) box.textContent = 'No pending requests'
+  if (data.Message) {
+    box.append(el('div', {className: 'scope-box', textContent: data.Message}))
+  } else if (!data.Requests?.length) {
+    box.append(el('p', {textContent: 'No pending C3 approval requests.'}))
+  }
   for (const r of data.Requests || []) {
-    const panel = document.createElement('div')
-    panel.className = 'panel'
-    const details = document.createElement('pre')
-    details.textContent = [
-      data.Banner, r.Issuer + ' · ' + r.ID + ' · C3 · Human approval required',
-      'Requester · ' + r.Requester, 'Target · ' + r.Target, 'Operation · ' + r.Operation,
-      'Sanitized arguments · ' + r.SecretRef, 'Kit · ' + r.KitRevision,
-      'Allowed origin · ' + r.AllowedOrigin, 'Intent digest · ' + r.IntentDigest,
-      'Profile · ' + r.ProfileID + ' / ' + r.Provenance.InstanceID + ' · Generation ' + generation,
-      'Expires · ' + r.Expires
-    ].filter(Boolean).join('\n')
-    const timer = document.createElement('strong')
-    const result = document.createElement('p')
-    panel.append(details,timer,result)
-    box.append(panel)
-    const action = (label, fn) => {
-      const b = document.createElement('button')
-      b.textContent = label
+    const card = el('div', {className: 'approval-card'})
+    const isDemo = Boolean(data.Banner)
+    card.append(
+      el('div', {className: 'approval-head'},
+        el('span', {className: isDemo ? 'badge badge-demo' : 'badge badge-live', textContent: isDemo ? 'SIMULATED DECISION (Demo)' : 'LIVE C3 DECISION'}),
+        el('span', {className: 'verdict-pill verdict-warn', textContent: 'C3 · Human approval required'})
+      ),
+      el('h2', {textContent: r.Requester + ' wants to "' + r.Operation + '" on ' + r.Target}),
+      metaDL([
+        ['Requested by', r.Requester + ' (via ' + r.Issuer + ')'],
+        ['Affected target', r.Target],
+        ['Proposed action', r.Operation],
+        ['Kit & allowed origin', r.KitRevision + ' · ' + r.AllowedOrigin],
+        ['Opaque secret handle', r.SecretRef],
+        ['Decision scope', isDemo ? 'Simulated only (no real system touched)' : ('Live profile ' + r.ProfileID)]
+      ]),
+      el('p', {className: 'warning', textContent: 'Approval records your consent only. It does not start execution.'}),
+      el('details', {},
+        el('summary', {textContent: 'Technical binding details'}),
+        metaDL([
+          ['Request ID', r.ID],
+          ['Intent digest', r.IntentDigest],
+          ['Profile / Instance', r.ProfileID + ' / ' + r.Provenance.InstanceID],
+          ['Generation', generation],
+          ['Expires', r.Expires]
+        ])
+      )
+    )
+    const timer = el('p', {className: 'muted'})
+    const result = el('p', {className: 'demo-state'})
+    const actions = el('div', {className: 'approval-actions'})
+    card.append(timer, actions, result)
+    box.append(card)
+    const action = (label, primary, fn) => {
+      const b = el('button', {className: primary ? 'primary' : '', textContent: label})
       b.onclick = () => fn().catch(fail)
-      panel.append(b)
+      actions.append(b)
     }
     async function decide(approve) {
       const vote = {ID:r.ID,ProfileID:r.ProfileID,Intent:r.IntentDigest,IntentDigest:r.IntentDigest,
         Provenance:r.Provenance,Nonce:r.Nonce,Approve:approve,Decision:approve?'approved':'denied'}
       const path = 'approvals/' + encodeURIComponent(r.ID)
       const receipt = await post(path + '/decide',vote)
-      panel.querySelectorAll('button').forEach(b => b.remove())
+      actions.replaceChildren()
       timer.remove()
       result.textContent = receipt.Message
       fleetProgress(receipt.States)
-      if (data.Banner) action('Try replay', async () => {
-        result.textContent = receipt.Message + '\n' + (await post(path + '/replay-test',vote)).Message
+      if (isDemo) action('Test replay protection (try submitting again)', false, async () => {
+        result.textContent = receipt.Message + ' — ' + (await post(path + '/replay-test',vote)).Message
       })
     }
     if (r.Pending) {
-      action(data.Banner?'Simulate approval':'Approve', () => decide(true))
-      action(data.Banner?'Simulate denial':'Deny', () => decide(false))
+      action(isDemo ? 'Simulate approval (records consent only)' : 'Approve (records consent only)', true, () => decide(true))
+      action(isDemo ? 'Simulate denial' : 'Deny request', false, () => decide(false))
       function remaining() {
         if (!timer.isConnected) return
-        const seconds = Math.ceil((Date.parse(r.Expires) - (data.Banner?Date.parse(data.Now):Date.now()))/1000)
-        timer.textContent = seconds > 0 ? seconds + 's remaining' + (data.Banner?' · demo clock':'') : 'Expired'
-        if (seconds <= 0) panel.querySelectorAll('button').forEach(b => b.disabled = true)
-        else if (!data.Banner) setTimeout(remaining,1000)
+        const seconds = Math.ceil((Date.parse(r.Expires) - (isDemo ? Date.parse(data.Now) : Date.now()))/1000)
+        timer.textContent = seconds > 0 ? 'Expires in ' + seconds + 's' + (isDemo ? ' (demo clock)' : '') : 'Expired'
+        if (seconds <= 0) actions.querySelectorAll('button').forEach(b => b.disabled = true)
+        else if (!isDemo) setTimeout(remaining,1000)
       }
       remaining()
     }

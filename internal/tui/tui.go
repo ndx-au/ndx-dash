@@ -382,18 +382,36 @@ func (a *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "v", "s", "t", "x":
 			if d != nil {
+				var feedback string
 				switch key {
 				case "v":
-					d.SetRevoked(!a.obs.Value.Edges[0].Revoked)
+					next := !a.obs.Value.Edges[0].Revoked
+					d.SetRevoked(next)
+					if next {
+						feedback = "Demo: revoked laptop -> crm (DNS record still visible)"
+					} else {
+						feedback = "Demo: restored laptop -> crm grant"
+					}
 				case "s":
-					d.SetStale(a.obs.Freshness != m.Stale)
+					next := a.obs.Freshness != m.Stale
+					d.SetStale(next)
+					if next {
+						feedback = "Demo: snapshot marked Stale (verdicts fail closed)"
+					} else {
+						feedback = "Demo: snapshot restored to Fresh"
+					}
 				case "t":
 					d.Advance(time.Second * 15)
+					feedback = "Demo: clock advanced +15s"
 				case "x":
 					d.Reset()
 					a.receipt = ""
+					feedback = "Demo: sample data reset to initial state"
 				}
 				a.refresh()
+				if a.notice == "" {
+					a.notice = feedback
+				}
 			}
 		}
 	}
@@ -433,7 +451,7 @@ func (a *Model) content() string {
 			return "Press w to explain access. Example:\n:why laptop crm https"
 		}
 		q := a.query
-		return fmt.Sprintf("%s -> %s   %s %s\n%s", q.From, q.To, q.Service, q.Action, console.Why(o.Value.Admission))
+		return fmt.Sprintf("%s -> %s   %s %s\n%s", q.From, q.To, q.Service, q.Action, console.WhyFor(q.From, q.To, q.Service, o.Value.Admission))
 	}
 }
 

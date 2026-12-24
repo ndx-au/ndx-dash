@@ -113,16 +113,19 @@ func (p *Provider) Topology() m.Observation[m.Topology] {
 		q.Verification = m.Verified
 	}
 	o := observe(p, m.Topology{
-		Generation: p.source.Generation,
-		Sites:      []m.Site{{ID: "hq", Name: "Office"}},
-		Peers:      []m.Peer{{ID: "laptop", SiteID: "hq"}, {ID: "crm", SiteID: "hq"}},
-		Edges:      []m.GrantEdge{{From: "laptop", To: "crm", Service: "https", Revoked: p.revoked}},
-		DNS:        []m.DNSRecord{{Name: "crm.example", Target: "crm"}},
+		Generation:         p.source.Generation,
+		Authority:          "Synthetic demo network root (isolated sandbox)",
+		Viewer:             "laptop (Office HQ)",
+		DirectoryEndpoints: []string{"demo-directory (isolated sandbox)"},
+		Sites:              []m.Site{{ID: "hq", Name: "Office HQ"}},
+		Peers:              []m.Peer{{ID: "laptop", Name: "laptop", SiteID: "hq"}, {ID: "crm", Name: "crm", SiteID: "hq"}},
+		Edges:              []m.GrantEdge{{From: "laptop", FromName: "laptop", To: "crm", ToName: "crm", Service: "https", Revoked: p.revoked}},
+		DNS:                []m.DNSRecord{{Name: "crm.example", Target: "crm", TargetName: "crm"}},
 		Expiry: []m.ExpiryItem{
-			{Name: "RelayGrant", Expires: p.expires},
-			{Name: "ServiceGrant", Expires: epochStart.Add(24 * time.Hour)},
-			{Name: "SiteAuthorityCert", Expires: epochStart.Add(30 * 24 * time.Hour)},
-			{Name: "Trust anchor", Expires: epochStart.Add(365 * 24 * time.Hour)},
+			{Name: "RelayGrant", Subject: "laptop → relay · 60s forwarding lease", Authority: "Demo network authority", Expires: p.expires},
+			{Name: "ServiceGrant", Subject: "laptop → crm · https", Authority: "Demo network authority", Expires: epochStart.Add(24 * time.Hour)},
+			{Name: "SiteAuthorityCert", Subject: "Site Office HQ (hq) authority", Authority: "Demo network root", Expires: epochStart.Add(30 * 24 * time.Hour)},
+			{Name: "Trust anchor", Subject: "Demo network root key (pin.json)", Authority: "Offline root key", Expires: epochStart.Add(365 * 24 * time.Hour)},
 		},
 		Quorum:   q,
 		Services: []m.Service{{Provider: "crm", Name: "https", Port: 443}},

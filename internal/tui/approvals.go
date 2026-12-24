@@ -119,12 +119,14 @@ func (a *Model) inbox() string {
 	if !r.Pending || a.receipt != "" {
 		status = "Review"
 	}
+	mode := "LIVE decision"
 	prompt := "a approve   d deny   [ ] select request"
 	if a.source.Demo != nil {
+		mode = "SIMULATED decision (Demo)"
 		prompt = "a simulate approval   d simulate denial   x reset   t advance clock"
 	}
 	if a.confirm != "" {
 		prompt = "Confirm " + a.confirm + " for " + r.ID + "? y confirm / Esc cancel"
 	}
-	return fmt.Sprintf("%s C3 · Human approval required · %s %s\n%s\nRequester: %s   Target: %s\nOperation: %s\nSanitized arguments: %s\nKit: %s   Origin: %s\nProfile: %s / %s · Generation %d\nIntent digest: %s\nExpires: %s (%s remaining)\n%s", status, r.Issuer, r.ID, prompt, r.Requester, r.Target, r.Operation, r.SecretRef, r.KitRevision, r.AllowedOrigin, r.ProfileID, r.Provenance.InstanceID, r.Provenance.Generation, r.IntentDigest, r.Expires.Format(time.RFC3339), max(0, r.Expires.Sub(now).Round(time.Second)), a.receipt)
+	return fmt.Sprintf("%s C3 · Human approval required (%s) · %s %s\nC3 = high-impact action needing human sign-off. Approval records consent only and does not start execution.\n%s\nRequested by: %s   Target: %s\nAction: %s\nKit: %s   Allowed origin: %s   Secret: %s\nProfile: %s / %s · Generation %d\nIntent digest: %s\nExpires: %s (%s remaining)\n%s", status, mode, r.Issuer, r.ID, prompt, r.Requester, r.Target, r.Operation, r.KitRevision, r.AllowedOrigin, r.SecretRef, r.ProfileID, r.Provenance.InstanceID, r.Provenance.Generation, r.IntentDigest, r.Expires.Format(time.RFC3339), max(0, r.Expires.Sub(now).Round(time.Second)), a.receipt)
 }

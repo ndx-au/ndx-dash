@@ -49,6 +49,69 @@ func (e Evidence) Explain() AdmissionExplain {
 
 func (e ExpiryItem) Remaining(now time.Time) time.Duration { return e.Expires.Sub(now) }
 
+// PlainEnglish explains one directional verdict in human terms, naming source, target, service, and deciding rule.
+func (a AdmissionExplain) PlainEnglish(from, to, service string) string {
+	if from == "" {
+		from = "The source peer"
+	}
+	if to == "" {
+		to = "the target peer"
+	}
+	if service == "" {
+		service = "this service"
+	}
+	switch a.Verdict {
+	case "Allowed":
+		return from + " is allowed to reach " + service + " on " + to + ". Both peers are present in a fresh verified snapshot, an active ServiceGrant and IP capability exist, and neither peer is revoked."
+	case "Revoked":
+		return from + " is blocked from reaching " + service + " on " + to + " because access was revoked. " + a.Reason
+	case "Stale":
+		return "Access from " + from + " to " + service + " on " + to + " cannot be confirmed because the mesh snapshot is stale or disconnected. Dash fails closed until fresh signed data arrives."
+	case "Denied":
+		return from + " is denied access to " + service + " on " + to + ". " + a.Reason
+	default:
+		return "Access from " + from + " to " + service + " on " + to + " is unknown or out of scope for this viewer (" + a.Reason + ")."
+	}
+}
+
+// CheckSummary turns a structured admission check into a short plain-English explanation.
+func CheckSummary(name string, passed bool) string {
+	switch name {
+	case "PeerPresence":
+		if passed {
+			return "Both source and target peers exist in the verified view."
+		}
+		return "One or both peers are missing from this viewer's verified scope."
+	case "DNSDiscovery":
+		if passed {
+			return "Target has a mesh DNS record (discovery only; does not grant access)."
+		}
+		return "Target has no mesh DNS discovery record."
+	case "ServiceGrant":
+		if passed {
+			return "An active signed ServiceGrant permits this direction and service."
+		}
+		return "No active ServiceGrant permits this direction and service."
+	case "IPCapability":
+		if passed {
+			return "Valid network IP capability exists for this path."
+		}
+		return "No valid IP capability covers this path."
+	case "Revocation":
+		if passed {
+			return "Neither peer is on the revocation list."
+		}
+		return "A peer on this path has been revoked."
+	case "SnapshotFreshness":
+		if passed {
+			return "Mesh snapshot is current and within its validity window."
+		}
+		return "Mesh snapshot is expired, disconnected, or lacks verified quorum."
+	default:
+		return name
+	}
+}
+
 // Query identifies one direction of service access. Zero class selects the service default.
 type Query struct {
 	From, To, Service, Action string
