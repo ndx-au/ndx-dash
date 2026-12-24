@@ -107,7 +107,10 @@
   1. Attempt to access a Companion local socket via a remote BFF request and confirm rejection.
   2. Disable the `ndx-ip` broker for a Mesh profile and confirm no fallback HTTP request is issued.
   3. Tamper with an Ed25519 request signature and confirm server rejection.
-- **Workslice mappings** — Roadmap-level until `P04` phase entry.
+- **Workslice mappings** —
+  - `P04-S01` -> [#17](https://github.com/ndx-au/ndx-dash/issues/17) (NDX Sentinel provider: Server HTTP Ed25519/bearer, local Companion, and `ndx-ip` Mesh; deps: `P03`)
+  - `P04-S02` -> [#18](https://github.com/ndx-au/ndx-dash/issues/18) (NDX Sentinel Web & TUI views, scripted demo execution/logs, and Guided Onboarding Track 2; deps: `P04-S01`)
+  - `P04-S03` -> [#19](https://github.com/ndx-au/ndx-dash/issues/19) (Independent P04 verification gate, tri-OS checks, and NDX Sentinel + Track 2 docs + wiki; deps: `P04-S01`, `P04-S02`)
 
 ### P05 — Hermes Provider, Unified Human C3 Approval Inbox & Onboarding Track 3
 

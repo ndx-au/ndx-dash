@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndx-dash",
-  "reconciled_at": "2026-12-24T07:52:40Z",
+  "reconciled_at": "2026-12-24T08:09:54Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "5034005632b1e841bb35cee7b1184a928259494189b6a8e8c9ca5f6a3750a727",
+  "roadmap_sha256": "73e5b471cdeac49ce79e6172078161fc86511f13bdc71125f9866d1dde67196c",
   "phases": {
     "P00": {
       "milestone": "M0",
@@ -214,7 +214,7 @@
     },
     "P03": {
       "milestone": "M2",
-      "status": "in_progress",
+      "status": "complete",
       "required_slices": [
         "P03-S01",
         "P03-S02",
@@ -230,9 +230,9 @@
           "dependencies": [
             "P02"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:40:29Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T08:09:23Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/13"
           ]
@@ -245,9 +245,9 @@
           "dependencies": [
             "P03-S01"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:40:30Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T08:09:26Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/14"
           ]
@@ -260,9 +260,9 @@
           "dependencies": [
             "P03-S02"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:40:31Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T08:09:29Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/15"
           ]
@@ -277,9 +277,9 @@
             "P03-S02",
             "P03-S03"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-24T07:40:33Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-24T08:09:32Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/16"
           ]
@@ -289,9 +289,60 @@
     },
     "P04": {
       "milestone": "M3",
-      "status": "unplanned",
-      "required_slices": [],
-      "slices": [],
+      "status": "in_progress",
+      "required_slices": [
+        "P04-S01",
+        "P04-S02",
+        "P04-S03"
+      ],
+      "slices": [
+        {
+          "id": "P04-S01",
+          "issue_number": 17,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/17",
+          "title": "[P04-S01] NDX Sentinel provider (Server HTTP Ed25519/bearer, local Companion, and ndx-ip Mesh)",
+          "dependencies": [
+            "P03"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:53:23Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/17"
+          ]
+        },
+        {
+          "id": "P04-S02",
+          "issue_number": 18,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/18",
+          "title": "[P04-S02] NDX Sentinel Web & TUI views, scripted demo execution/logs, and Guided Onboarding Track 2",
+          "dependencies": [
+            "P04-S01"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:53:25Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/18"
+          ]
+        },
+        {
+          "id": "P04-S03",
+          "issue_number": 19,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/19",
+          "title": "[P04-S03] Independent P04 verification gate, tri-OS checks, and NDX Sentinel + Track 2 docs + wiki",
+          "dependencies": [
+            "P04-S01",
+            "P04-S02"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-24T07:53:27Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/19"
+          ]
+        }
+      ],
       "anomalies": []
     },
     "P05": {
