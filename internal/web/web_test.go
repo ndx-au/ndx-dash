@@ -377,3 +377,45 @@ func TestWalkthroughLegibilityChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestMobileOverview(t *testing.T) {
+	b := openBrowser(t, fixture(t))
+	page := b.call("/", "")
+	for _, want := range []string{`data-home="overview"`, "Not probed", "Topology", "Approvals", `href="#more"`, `id="services"`, `id="grants"`, `<dialog id="drawer"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	b.call("/api/source/switch", `{"source":"demo"}`)
+	if !strings.Contains(b.call("/", ""), "RelayGrant expires in 60s") {
+		t.Fatal("missing expiry warning")
+	}
+	b.action("quorum")
+	if !strings.Contains(b.call("/", ""), "<dt>Trust</dt><dd>Unverified</dd>") {
+		t.Fatal("reachable directory masked quorum failure")
+	}
+}
+
+func TestApprovalCountDoesNotReview(t *testing.T) {
+	b := openBrowser(t, config{demo: true})
+	const path = "/api/approvals?count=1"
+	r := b.request(path, "")
+	r.Header.Set("X-Generation", "999")
+	b.check(r, 409)
+	if got := strings.TrimSpace(b.call(path, "")); got != `{"pending":1}` {
+		t.Fatal(got)
+	}
+	if len(b.reviewed) != 0 || b.states["review"] == onboarding.Completed {
+		t.Fatal("counting requests must not record a review")
+	}
+	request := b.source.Demo.Request().Value
+	vote, _ := json.Marshal(request.Vote(false))
+	decide := "/api/approvals/" + request.ID + "/decide"
+	b.check(b.request(decide, string(vote)), 409)
+	b.call("/api/approvals", "")
+	b.call(path, "")
+	b.call(decide, string(vote))
+	if got := strings.TrimSpace(b.call(path, "")); got != `{"pending":0}` {
+		t.Fatal(got)
+	}
+}

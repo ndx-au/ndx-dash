@@ -61,6 +61,18 @@ func (s *server) approvals(w http.ResponseWriter, r *http.Request, a *session) {
 				}
 			}
 		}
+		// A badge read must neither grant review credit nor bind a vote.
+		if r.URL.Query().Get("count") == "1" {
+			count := 0
+			for _, row := range out.Requests {
+				if row.Pending && row.Expires.After(out.Now) {
+					count++
+				}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]int{"pending": count})
+			return
+		}
 		a.reviewed = map[string]m.ApprovalRequest{}
 		for _, row := range out.Requests {
 			a.reviewed[row.ID] = row

@@ -41,6 +41,17 @@ Demo Mode runs offline with zero network calls and zero local host probes.
 3. Open `http://127.0.0.1:8787` in your browser to explore the mesh, **NDX Sentinel**, and C3 approvals.
 
 <!-- ndx-ste-mode: description -->
+## Mobile navigation
+
+Use the web console on the go and the TUI for desktop work. The web layout stays centred on wider screens. The default loopback address is local to the host running Dash.
+
+- **Overview** shows snapshot freshness, trust and directory contact separately. Open Mesh health details for evidence. Tap a metric to jump to its records. The approvals tile shows pending requests, “Off” for an unconfigured feed and a dash if the count is unavailable.
+- **Topology** groups peers by site. Select a grant or choose Why to inspect the access decision. Close the detail view to return to the selected record.
+- **Approvals** opens the human review workflow. Reading the count does not mark a request as reviewed.
+- **More** opens DNS & Expiry, Sentinel, Bundle Inspector, Welcome, tutorials and hints.
+
+Choose **Demo controls** to simulate a change. Use **Exit demo** to return to a configured target. A process started with `--demo` stays isolated until restarted without that flag.
+
 ## Hints Mode
 
 Hints Mode helps new operators learn NDX concepts inside the console.

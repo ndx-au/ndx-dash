@@ -1,37 +1,31 @@
 ## Brand & Style
 
-NDX Dash is an operator console for a Sovereign Mesh network, designed for network engineers, security operators, and infrastructure administrators who monitor distributed nodes, access policies, and encrypted tunnels for extended periods.
+This design system is built for mobile-first operational telemetry, designed for node operators, network engineers, and technical leads who need immediate situational awareness on the go. It evokes calm confidence and high-signal clarity—turning dense peer, service, grant, and approval metrics into scannable, glanceable summaries.
 
-The interface should evoke **calm authority, operational clarity, and low-fatigue precision**. Operators need to scan dense telemetry, node statuses, and policy states without visual noise or harsh contrast spikes.
-
-The design system blends **Corporate / Modern** structure with **Minimalism**:
-- **Soft-neutral light-first canvas:** Reduces glare and eye strain during long shifts while maintaining strict WCAG AA+ contrast for all text and status indicators.
-- **Crisp 1px structural borders:** Clearly delineates panels, tables, and inspector drawers without heavy drop shadows.
-- **Semantic restraint:** Color is reserved primarily for network health, policy enforcement states, and interactive focus—never decorative flourishes.
+The visual language blends **Minimalism** and **Corporate / Modern** precision with targeted **Glassmorphism** for floating navigation. A true black canvas maximizes OLED contrast and reduces eye strain, while elevated charcoal cards, crisp geometric typography, and vibrant semantic accents direct attention to what requires action.
 
 ## Layout & Spacing
 
-The console uses a **12-column fluid grid** with `1rem` (`16px`) gutters and `1.5rem` (`24px`) outer canvas margins, paired with a persistent left navigation rail (`240px` expanded, `64px` collapsed) on desktop.
+This design system uses a **fluid grid** tailored for mobile-first telemetry, ensuring summary cards and status rings scale cleanly across screen sizes.
 
-- **Desktop (`>= 1024px`):** Full 12-column fluid grid. Summary KPI cards span 3 or 4 columns; primary node tables and topology views span 8 to 12 columns; detail inspector drawers slide in at `400px`–`480px` width.
-- **Tablet (`768px` – `1023px`):** 8-column fluid grid with `1rem` gutters. Navigation rail collapses to icon-only by default.
-- **Mobile (`< 768px`):** 4-column fluid grid with `1rem` outer margins. Tables reflow into stacked summary cards, and inspector drawers open as full-screen sheets.
+- **Mobile (`< 640px`):** 4-column fluid grid with `1rem` (`16px`) outer margins and `1rem` (`16px`) gutters. Summary cards typically span 2 columns (side-by-side metric tiles) or 4 columns (full-width status lists).
+- **Tablet (`640px – 1024px`):** 8-column fluid grid with `1.5rem` (`24px`) margins and `1rem` (`16px`) gutters.
+- **Desktop (`> 1024px`):** 12-column fluid grid with `2rem` (`32px`) margins and `1.5rem` (`24px`) gutters.
+- **Touch Targets & Rhythm:** All interactive elements (buttons, list rows, tab bar items, toggles) must maintain a minimum `44px × 44px` touch target. Use `space-md` (`1rem`) for standard card internal padding and `space-sm` (`0.5rem`) between tightly coupled labels and values.
 
 ## Elevation & Depth
 
-Hierarchy is communicated through **low-contrast 1px borders** and **subtle ambient elevation** rather than heavy drop shadows:
+Visual hierarchy is achieved primarily through **tonal layers** rather than heavy drop shadows, keeping the interface crisp on dark OLED screens.
 
-- **Base Canvas (`#F8FAFC`):** Ground level for the application shell.
-- **Flat Panels & Cards (`#FFFFFF`):** Separated from the canvas by a crisp `1px solid #E2E8F0` border and zero shadow, keeping dense dashboards calm and scannable.
-- **Interactive & Floating Surfaces (Dropdowns, Popovers, Inspector Drawers):** Use a `1px solid #CBD5E1` border paired with a subtle, diffused ambient shadow (`0 4px 12px -2px rgba(15, 23, 42, 0.06), 0 2px 4px -1px rgba(15, 23, 42, 0.04)`).
-- **Focus Rings:** All interactive elements use a high-contrast `2px` `#0F766E` outer ring with a `2px` offset for keyboard accessibility.
+- **Tonal Layering:** The `#000000` canvas sits at the base. Primary summary cards step up to `#1C1C1E`, and nested interactive elements, pills, or input fields step up to `#2C2C2E`.
+- **Glassmorphism:** Floating navigation—specifically the bottom tab bar and transient action sheets—uses a translucent dark surface (`rgba(28, 28, 30, 0.78)`) paired with a `20px` backdrop blur (`backdrop-filter: blur(20px)`) and a subtle `1px` top/outer hairline border (`rgba(255, 255, 255, 0.08)`) to separate it from scrolling content underneath.
 
 ## Components
 
-- **Buttons:** Primary buttons use `#0F766E` fill with `#FFFFFF` text; secondary buttons use `#FFFFFF` fill with `1px solid #CBD5E1` border and `#334155` text; destructive actions (e.g., Revoke Node) use `#BE123C` fill or subtle rose tint. Minimum height `36px` (`32px` in compact table toolbars).
-- **Status Chips & Badges:** Compact `24px` height, `1px` semantic border, subtle semantic background tint, and `label-sm` text paired with a `6px` status dot (Allowed emerald, Warning amber, Revoked rose, Neutral slate).
-- **Data Tables & Lists:** `44px`–`48px` row height with `1px solid #E2E8F0` horizontal dividers, `#F1F5F9` sticky headers, and `#F8FAFC` row hover states. Monospace columns (`JetBrains Mono`) are left-aligned for IDs/protocols and right-aligned for ports/timestamps.
-- **Input Fields:** `#FFFFFF` background, `1px solid #CBD5E1` border, `0.25rem` radius, `36px` height. Focus state shifts border to `#0F766E` with a `2px` teal focus ring.
-- **Checkboxes & Radio Buttons:** `16px` size, `1px solid #94A3B8` border, `#0F766E` fill when checked.
-- **Cards:** `#FFFFFF` surface, `1px solid #E2E8F0` border, `0.5rem` radius, and `1.5rem` (`space-lg`) internal padding.
-- **Inspector Drawer:** Slide-over right panel (`440px` width) with a `1px solid #E2E8F0` left border, displaying full node telemetry, certificate expiry countdowns, and quick-copy monospace fields.
+- **Summary Cards:** `#1C1C1E` background, `20px–24px` corner radius, `16px–20px` internal padding. Pair a `label-lg` uppercase or muted header (`#AEAEB2`) with a bold `display-lg-mobile` or `headline-lg` metric (`#FFFFFF`) and a semantic status indicator.
+- **Buttons:** Minimum `44px` height, pill-shaped (`9999px` radius), `16px` horizontal padding. Primary actions use `#30D158` or `#FFFFFF` fills with `#000000` bold text; secondary actions use `#2C2C2E` fills with `#FFFFFF` text.
+- **Status Chips:** Compact pill badges (`24px–28px` height) using a `15%` opacity tint of the semantic color (`#30D158`, `#64D2FF`, `#FF9F0A`, or `#FF453A`) with `100%` semantic color text and a `6px` leading status dot.
+- **Lists:** Grouped inside `#1C1C1E` cards. Each row has a minimum `44px` height, `16px` horizontal padding, and a `1px` `#2C2C2E` divider inset by `16px` on the left.
+- **Checkboxes & Radio Buttons:** `24px` visual control centered within a `44px × 44px` touch target. Active states fill with `#30D158` and a `#000000` checkmark; inactive states use a `2px` `#8E8E93` border.
+- **Input Fields:** `#2C2C2E` background, `12px` corner radius, minimum `44px` height, `#FFFFFF` text, and `#8E8E93` placeholder text. Focus states add a `1.5px` `#64D2FF` outline.
+- **Floating Bottom Tab Bar:** Positioned `16px` above the bottom safe area, centered with `16px` horizontal margins. Pill-shaped (`9999px` radius) with translucent dark glass (`rgba(28, 28, 30, 0.78)` + `blur(20px)`). Each tab item maintains a minimum `44px × 44px` hit area, using `#FFFFFF` (or `#30D158`) for active icons/labels and `#8E8E93` for inactive items.

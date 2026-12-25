@@ -3,33 +3,75 @@ const generation = Number(document.body.dataset.generation)
 const tutorial = $('#tutorial')
 const drawer = $('#drawer')
 let selected, logController
-function layout() {
-  $('#side').hidden = drawer.hidden && !tutorial.open
-}
+const inventory = new Set(['peers', 'services', 'grants'])
+const mainTabs = new Set(['overview', 'topology', 'approvals'])
+const progressButton = $('#progress')
+progressButton.hidden = sessionStorage.tutorial !== 'open'
+
 function clearSelected() {
   for (const el of document.querySelectorAll('.selected-row')) el.classList.remove('selected-row')
 }
 function navigate() {
   logController?.abort()
-  const section = [...document.querySelectorAll('section')].find(s => '#' + s.id === location.hash) || $('#welcome')
-  for (const s of document.querySelectorAll('section')) s.hidden = s !== section
+  const id = location.hash.slice(1) || document.body.dataset.home
+  const target = inventory.has(id) ? 'topology' : id
+  const sections = [...document.querySelectorAll('article > section')]
+  const section = sections.find(s => s.id === target) || $('#welcome')
+  for (const s of sections) s.hidden = s !== section
+  const tab = mainTabs.has(section.id) ? section.id : section.id === 'learn' ? 'overview' : 'more'
   for (const a of document.querySelectorAll('nav a')) {
-    if (a.hash === '#' + section.id) a.setAttribute('aria-current', 'page')
+    if (a.hash === '#' + tab) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
-  drawer.hidden = true
+  drawer.close()
+  tutorial.close()
   clearSelected()
   selected = null
-  layout()
-  window.scrollTo(0,0)
+  const heading = inventory.has(id) ? document.getElementById(id) : section.querySelector('h1')
+  heading.tabIndex = -1
+  heading.focus({preventScroll: true})
+  if (inventory.has(id)) heading.scrollIntoView()
+  else window.scrollTo(0, 0)
 }
-tutorial.open = sessionStorage.tutorial === 'open'
-tutorial.ontoggle = () => {
-  sessionStorage.tutorial = tutorial.open ? 'open' : ''
-  layout()
+drawer.onclose = () => {
+  clearSelected()
+  selected?.focus({preventScroll: true})
+  selected = null
 }
+tutorial.addEventListener('click', event => {
+  if (event.target.closest('a,button')) tutorial.close()
+})
 window.onhashchange = navigate
 navigate()
+
+let countVersion = 0
+async function refreshCount() {
+  if (document.body.dataset.review !== 'true') return
+  const version = ++countVersion
+  let count
+  try {
+    const response = await fetch('/api/approvals?count=1', {headers:{
+      'X-CSRF-Token': document.body.dataset.token, 'X-Generation': String(generation)
+    }})
+    if (response.ok) count = (await response.json()).pending
+  } catch {
+    // A missing feed is different from an empty inbox.
+  }
+  if (version !== countVersion) return
+  setCount(count)
+}
+function setCount(count) {
+  if ($('#count')) {
+    $('#count').textContent = count ?? '—'
+    $('#count').title = count == null ? 'Approval count unavailable' : 'Pending requests'
+  }
+  $('#pending').hidden = !count
+  $('#pending').textContent = count ? String(count) : ''
+}
+refreshCount()
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshCount()
+})
 function fail(error) {
   $('#error').textContent = error.message
   $('#error').scrollIntoView({block:'center'})
@@ -62,9 +104,8 @@ function el(tag, props = {}, ...children) {
 function showNodes(title, nodes) {
   $('#direction').textContent = title
   $('#verdict').replaceChildren(...nodes)
-  drawer.hidden = false
-  layout()
-  drawer.focus({preventScroll: true})
+  drawer.showModal()
+  drawer.scrollTop = 0
 }
 function show(title, lines) {
   showNodes(title, lines.map(text => el('p', {textContent: text})))
@@ -130,7 +171,7 @@ async function click(b) {
   const d = b.dataset
   if (d.fleet) return fleet(d.fleet)
   if (d.track) {
-    tutorial.open = true
+    progressButton.hidden = false
     sessionStorage.tutorial = 'open'
     if (d.track === 'yinyang') {
       if (!$('[data-fleet="companion"]')) return reload('source/switch',{source:'demo'},'approvals')
@@ -178,19 +219,14 @@ async function click(b) {
   else if (d.action) await reload('demo/action',{action: d.action},d.action === 'revoke' ? 'dns' : '')
   else if (d.step) await reload('onboarding/step',{step: d.step},d.step === 'source' ? 'topology' : '')
   else switch (b.id) {
-    case 'close':
-      drawer.hidden = true
-      clearSelected()
-      layout()
-      selected?.focus({preventScroll: true})
-      selected = null
-      break
+    case 'close': drawer.close(); break
+    case 'progress':
+    case 'help': tutorial.showModal(); break
     case 'configured': await inspect(); break
     case 'hints': await reload('preferences/hints',{enabled:b.textContent.includes('OFF')}); break
-    case 'help': tutorial.open = !tutorial.open; layout(); if (tutorial.open) tutorial.querySelector('summary').focus({preventScroll: true}); break
     case 'start':
       sessionStorage.tutorial = 'open'
-      tutorial.open = true
+      progressButton.hidden = false
       if (!$('[data-step="source"]')) await reload('source/switch',{source:'demo'},'overview')
       else location.hash = 'overview'
   }
@@ -198,6 +234,8 @@ async function click(b) {
 document.addEventListener('click', e => {
   const button = e.target.closest('button')
   if (button) click(button).catch(fail)
+  const link = e.target.closest('nav a')
+  if (link && link.hash === location.hash) navigate()
 })
 let events
 function subscribe() {
@@ -381,6 +419,9 @@ async function fleet(step) {
     }})
     if (!response.ok) throw Error(await response.text())
     data = await response.json()
+    const now = data.Banner ? Date.parse(data.Now) : Date.now()
+    countVersion++
+    setCount((data.Requests || []).filter(r => r.Pending && Date.parse(r.Expires) > now).length)
   } else data = await post('approvals/' + step)
   fleetProgress(data.States)
   if (data.Message) {
@@ -436,6 +477,7 @@ async function fleet(step) {
       timer.remove()
       result.textContent = receipt.Message
       fleetProgress(receipt.States)
+      refreshCount()
       if (isDemo) action('Test replay protection (try submitting again)', false, async () => {
         result.textContent = receipt.Message + ' — ' + (await post(path + '/replay-test',vote)).Message
       })
@@ -447,7 +489,10 @@ async function fleet(step) {
         if (!timer.isConnected) return
         const seconds = Math.ceil((Date.parse(r.Expires) - (isDemo ? Date.parse(data.Now) : Date.now()))/1000)
         timer.textContent = seconds > 0 ? 'Expires in ' + seconds + 's' + (isDemo ? ' (demo clock)' : '') : 'Expired'
-        if (seconds <= 0) actions.querySelectorAll('button').forEach(b => b.disabled = true)
+        if (seconds <= 0) {
+          actions.querySelectorAll('button').forEach(b => b.disabled = true)
+          if (!isDemo && r.Pending) refreshCount()
+        }
         else if (!isDemo) setTimeout(remaining,1000)
       }
       remaining()
