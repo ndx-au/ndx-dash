@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>NDX Dash — Overview</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-error": "#690005",
+            "on-secondary-container": "#002e3d",
+            "surface-container": "#1f1f21",
+            "on-secondary-fixed-variant": "#004d64",
+            "background": "#131315",
+            "surface-container-low": "#1b1b1d",
+            "surface-container-high": "#2a2a2c",
+            "on-background": "#e4e2e4",
+            "on-tertiary-fixed-variant": "#673d00",
+            "on-tertiary-container": "#683e00",
+            "surface-bright": "#39393b",
+            "secondary-fixed-dim": "#68d3ff",
+            "on-secondary": "#003546",
+            "on-secondary-fixed": "#001f2a",
+            "secondary-fixed": "#bee9ff",
+            "tertiary": "#ffc78c",
+            "tertiary-fixed-dim": "#ffb868",
+            "outline": "#869583",
+            "on-surface-variant": "#bccbb7",
+            "on-primary": "#003910",
+            "tertiary-fixed": "#ffddbb",
+            "on-error-container": "#ffdad6",
+            "on-tertiary": "#482900",
+            "primary-fixed": "#6cff82",
+            "surface-dim": "#131315",
+            "surface-tint": "#47e266",
+            "surface": "#131315",
+            "inverse-on-surface": "#303032",
+            "inverse-surface": "#e4e2e4",
+            "error": "#ffb4ab",
+            "on-primary-fixed": "#002106",
+            "primary-fixed-dim": "#47e266",
+            "surface-container-highest": "#353437",
+            "surface-variant": "#353437",
+            "secondary-container": "#139cc7",
+            "outline-variant": "#3d4a3b",
+            "on-primary-container": "#00541b",
+            "tertiary-container": "#ffa11a",
+            "on-surface": "#e4e2e4",
+            "on-primary-fixed-variant": "#00531a",
+            "error-container": "#93000a",
+            "surface-container-lowest": "#0e0e10",
+            "inverse-primary": "#006e26",
+            "primary": "#55ee71",
+            "primary-container": "#30d158",
+            "on-tertiary-fixed": "#2b1700",
+            "secondary": "#68d3ff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-xs": "0.25rem",
+            "margin": "1rem",
+            "space-xl": "2rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "body-md": ["DM Sans"],
+            "headline-md": ["DM Sans"],
+            "headline-lg": ["DM Sans"],
+            "title-lg": ["DM Sans"],
+            "label-md": ["DM Sans"],
+            "title-md": ["DM Sans"],
+            "display-lg-mobile": ["DM Sans"],
+            "body-lg": ["DM Sans"],
+            "headline-sm": ["DM Sans"],
+            "display-lg": ["DM Sans"],
+            "label-sm": ["DM Sans"],
+            "label-lg": ["DM Sans"]
+          },
+          "fontSize": {
+            "body-md": ["15px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+            "headline-lg": ["28px", { "lineHeight": "34px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "title-lg": ["17px", { "lineHeight": "22px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "title-md": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "display-lg-mobile": ["32px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["17px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600" }],
+            "display-lg": ["40px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "label-lg": ["13px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+    body {
+      font-family: 'DM Sans', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface-container-lowest text-on-surface min-h-screen pb-28 antialiased selection:bg-primary/30 selection:text-primary">
+<!-- TopAppBar -->
+<header class="bg-surface dark:bg-surface sticky top-0 z-40">
+<div class="flex justify-between items-center w-full px-4 py-3">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary text-[24px]" data-icon="hub">hub</span>
+<span class="text-headline-sm font-headline-sm font-bold text-on-surface dark:text-on-surface">NDX Dash</span>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-secondary/15 text-secondary font-label-sm text-label-sm tracking-wide">DEMO</span>
+</div>
+<button class="min-h-[44px] px-3 inline-flex items-center justify-center rounded-full text-label-lg font-label-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-95 transition-all duration-200" type="button">
+        Exit demo
+      </button>
+</div>
+<!-- Collapsible Demo controls row -->
+<div class="px-4 pb-2">
+<button aria-controls="demo-controls-panel" aria-expanded="false" class="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container flex items-center justify-between text-on-surface-variant transition-colors" id="demo-controls-toggle" type="button">
+<span class="flex items-center gap-2 font-label-md text-label-md">
+<span class="material-symbols-outlined text-[18px] text-secondary" data-icon="tune">tune</span>
+          Demo controls
+        </span>
+<span class="material-symbols-outlined text-[20px] transition-transform duration-200" data-icon="expand_more" id="demo-controls-chevron">expand_more</span>
+</button>
+<div class="hidden mt-2 p-3 rounded-xl bg-surface-container-low border border-outline-variant/30 space-y-2" id="demo-controls-panel">
+<div class="flex items-center justify-between min-h-[44px]">
+<span class="font-body-md text-body-md text-on-surface">Simulate relay expiry</span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary/15 text-tertiary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+            Active (60s)
+          </span>
+</div>
+<div class="flex items-center justify-between min-h-[44px]">
+<span class="font-body-md text-body-md text-on-surface">Mesh scenario</span>
+<span class="font-label-md text-label-md text-primary">Healthy + 1 Alert</span>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="px-4 pt-3 space-y-5 max-w-lg mx-auto">
+<!-- Page Heading -->
+<h1 class="font-display-lg-mobile text-display-lg-mobile text-on-surface tracking-tight">Overview</h1>
+<!-- 1. Mesh Health Card -->
+<section aria-labelledby="mesh-health-heading" class="bg-surface-container rounded-xl p-5">
+<div class="flex items-center justify-between mb-4">
+<h2 class="font-title-lg text-title-lg text-on-surface" id="mesh-health-heading">Mesh Health</h2>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/15 text-primary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+          Nominal
+        </span>
+</div>
+<div class="flex items-center gap-5">
+<!-- Three Concentric Rings -->
+<div aria-hidden="true" class="relative w-28 h-28 shrink-0 flex items-center justify-center">
+<svg class="w-full h-full -rotate-90" viewbox="0 0 112 112">
+<!-- Outer Ring Track & Progress (Green / Primary) -->
+<circle class="text-surface-container-highest" cx="56" cy="56" fill="none" r="48" stroke="currentColor" stroke-width="8"></circle>
+<circle class="text-primary" cx="56" cy="56" fill="none" r="48" stroke="currentColor" stroke-dasharray="301.59" stroke-dashoffset="24" stroke-linecap="round" stroke-width="8"></circle>
+<!-- Middle Ring Track & Progress (Cyan / Secondary) -->
+<circle class="text-surface-container-highest" cx="56" cy="56" fill="none" r="36" stroke="currentColor" stroke-width="8"></circle>
+<circle class="text-secondary" cx="56" cy="56" fill="none" r="36" stroke="currentColor" stroke-dasharray="226.19" stroke-dashoffset="18" stroke-linecap="round" stroke-width="8"></circle>
+<!-- Inner Ring Track & Progress (Amber / Tertiary) -->
+<circle class="text-surface-container-highest" cx="56" cy="56" fill="none" r="24" stroke="currentColor" stroke-width="8"></circle>
+<circle class="text-tertiary" cx="56" cy="56" fill="none" r="24" stroke="currentColor" stroke-dasharray="150.8" stroke-dashoffset="15" stroke-linecap="round" stroke-width="8"></circle>
+</svg>
+</div>
+<!-- Three Labelled Status Rows -->
+<div class="flex-1 divide-y divide-surface-container-high">
+<div class="flex items-center justify-between py-2 first:pt-0">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+<span class="font-body-md text-body-md text-on-surface-variant">Snapshot</span>
+</div>
+<span class="font-title-md text-title-md text-primary">Fresh</span>
+</div>
+<div class="flex items-center justify-between py-2">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-body-md text-body-md text-on-surface-variant">Trust</span>
+</div>
+<span class="font-title-md text-title-md text-secondary">Verified</span>
+</div>
+<div class="flex items-center justify-between py-2 last:pb-0">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="font-body-md text-body-md text-on-surface-variant">Directory</span>
+</div>
+<span class="font-title-md text-title-md text-tertiary">Online</span>
+</div>
+</div>
+</div>
+</section>
+<!-- 2. 2x2 Tappable Metric Tiles -->
+<section aria-label="Mesh Metrics" class="grid grid-cols-2 gap-4">
+<!-- Peers -->
+<button class="bg-surface-container hover:bg-surface-container-high active:scale-[0.98] transition-all duration-150 rounded-xl p-4 text-left flex flex-col justify-between min-h-[124px]" type="button">
+<div class="flex items-center justify-between w-full">
+<span class="w-9 h-9 rounded-full bg-primary/15 flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[20px]" data-icon="hub">hub</span>
+</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]" data-icon="chevron_right">chevron_right</span>
+</div>
+<div class="mt-3">
+<div class="font-label-lg text-label-lg text-on-surface-variant">Peers</div>
+<div class="font-display-lg-mobile text-display-lg-mobile text-on-surface mt-0.5">2</div>
+</div>
+</button>
+<!-- Services -->
+<button class="bg-surface-container hover:bg-surface-container-high active:scale-[0.98] transition-all duration-150 rounded-xl p-4 text-left flex flex-col justify-between min-h-[124px]" type="button">
+<div class="flex items-center justify-between w-full">
+<span class="w-9 h-9 rounded-full bg-secondary/15 flex items-center justify-center">
+<span class="material-symbols-outlined text-secondary text-[20px]" data-icon="dns">dns</span>
+</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]" data-icon="chevron_right">chevron_right</span>
+</div>
+<div class="mt-3">
+<div class="font-label-lg text-label-lg text-on-surface-variant">Services</div>
+<div class="font-display-lg-mobile text-display-lg-mobile text-on-surface mt-0.5">1</div>
+</div>
+</button>
+<!-- Grants -->
+<button class="bg-surface-container hover:bg-surface-container-high active:scale-[0.98] transition-all duration-150 rounded-xl p-4 text-left flex flex-col justify-between min-h-[124px]" type="button">
+<div class="flex items-center justify-between w-full">
+<span class="w-9 h-9 rounded-full bg-tertiary/15 flex items-center justify-center">
+<span class="material-symbols-outlined text-tertiary text-[20px]" data-icon="vpn_key">vpn_key</span>
+</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]" data-icon="chevron_right">chevron_right</span>
+</div>
+<div class="mt-3">
+<div class="font-label-lg text-label-lg text-on-surface-variant">Grants</div>
+<div class="font-display-lg-mobile text-display-lg-mobile text-on-surface mt-0.5">1</div>
+</div>
+</button>
+<!-- Approvals -->
+<button class="bg-surface-container hover:bg-surface-container-high active:scale-[0.98] transition-all duration-150 rounded-xl p-4 text-left flex flex-col justify-between min-h-[124px]" type="button">
+<div class="flex items-center justify-between w-full">
+<span class="w-9 h-9 rounded-full bg-primary/15 flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[20px]" data-icon="verified_user">verified_user</span>
+</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]" data-icon="chevron_right">chevron_right</span>
+</div>
+<div class="mt-3">
+<div class="font-label-lg text-label-lg text-on-surface-variant">Approvals</div>
+<div class="font-display-lg-mobile text-display-lg-mobile text-on-surface mt-0.5">1</div>
+</div>
+</button>
+</section>
+<!-- 3. Needs Attention Card -->
+<section aria-labelledby="needs-attention-heading" class="bg-surface-container rounded-xl p-5">
+<div class="flex items-center justify-between mb-3">
+<h2 class="font-title-lg text-title-lg text-on-surface" id="needs-attention-heading">Needs attention</h2>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary/15 text-tertiary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+          1 Alert
+        </span>
+</div>
+<div class="flex items-start gap-3 p-3.5 rounded-xl bg-surface-container-high">
+<span class="material-symbols-outlined text-tertiary text-[22px] shrink-0 mt-0.5" data-icon="warning">warning</span>
+<div class="min-w-0 flex-1">
+<p class="font-title-md text-title-md text-on-surface">Relay expiring in 60s</p>
+<p class="font-body-md text-body-md text-on-surface-variant mt-0.5">node-relay-04.ndx.mesh • us-east-1</p>
+</div>
+</div>
+<a class="mt-3 min-h-[44px] inline-flex items-center gap-1.5 text-secondary hover:text-secondary-fixed font-label-lg text-label-lg transition-colors" href="#ndx-ip">
+<span>Learn how NDX-IP works</span>
+<span class="material-symbols-outlined text-[18px]" data-icon="arrow_forward">arrow_forward</span>
+</a>
+</section>
+</main>
+<!-- 4. Floating Bottom Navigation Bar -->
+<nav aria-label="Primary" class="fixed bottom-0 left-0 right-0 z-50 flex justify-around items-center px-2 py-2 bg-surface-container/80 dark:bg-surface-container/80 backdrop-blur-xl rounded-full mx-4 mb-4 border border-outline-variant/30 dark:border-outline-variant/30">
+<!-- Overview (Active) -->
+<a aria-current="page" class="flex flex-col items-center justify-center bg-primary-container/20 dark:bg-primary-container/20 text-primary dark:text-primary rounded-full px-3 py-1.5 min-w-[44px] min-h-[44px] active:scale-95 transition-all duration-150" href="#overview">
+<span class="material-symbols-outlined text-[22px]" data-icon="dashboard" data-weight="fill" style="font-variation-settings: 'FILL' 1;">dashboard</span>
+<span class="text-label-sm font-label-sm mt-0.5">Overview</span>
+</a>
+<!-- Topology -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-full px-3 py-1.5 min-w-[44px] min-h-[44px] active:scale-95 transition-all duration-150" href="#topology">
+<span class="material-symbols-outlined text-[22px]" data-icon="account_tree">account_tree</span>
+<span class="text-label-sm font-label-sm mt-0.5">Topology</span>
+</a>
+<!-- Approvals (with '1' notification badge) -->
+<a class="relative flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-full px-3 py-1.5 min-w-[44px] min-h-[44px] active:scale-95 transition-all duration-150" href="#approvals">
+<div class="relative">
+<span class="material-symbols-outlined text-[22px]" data-icon="verified_user">verified_user</span>
+<span class="absolute -top-1 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-tertiary text-on-tertiary font-label-sm text-label-sm flex items-center justify-center leading-none">1</span>
+</div>
+<span class="text-label-sm font-label-sm mt-0.5">Approvals</span>
+</a>
+<!-- More -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-full px-3 py-1.5 min-w-[44px] min-h-[44px] active:scale-95 transition-all duration-150" href="#more">
+<span class="material-symbols-outlined text-[22px]" data-icon="more_horiz">more_horiz</span>
+<span class="text-label-sm font-label-sm mt-0.5">More</span>
+</a>
+</nav>
+<script>
+    const toggleBtn = document.getElementById('demo-controls-toggle');
+    const panel = document.getElementById('demo-controls-panel');
+    const chevron = document.getElementById('demo-controls-chevron');
+
+    if (toggleBtn && panel && chevron) {
+      toggleBtn.addEventListener('click', () => {
+        const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
+        toggleBtn.setAttribute('aria-expanded', String(!isExpanded));
+        panel.classList.toggle('hidden');
+        chevron.classList.toggle('rotate-180');
+      });
+    }
+  </script>
+</body></html>

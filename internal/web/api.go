@@ -34,25 +34,47 @@ type dashboard struct {
 	SentinelSteps    [4]string
 	SentinelProgress preferences.Progress
 	console.Report
-	Topology                m.Topology
-	CSRF                    string
-	Cursor                  uint64
+	Topology                           m.Topology
+	CSRF                               string
+	Cursor                             uint64
 	Demo, Connected, HasBundle, Strict bool
-	RealTarget              string
-	ActionFeedback          string
-	DemoSummary             string
-	DirectoryLabel          string
-	SentinelEdition         string
-	SentinelInstance        string
-	SentinelSource          string
-	Clusters                []app.Cluster
-	ActiveCluster           string
-	Hints                   map[string]hints.Hint
-	Steps                   [4]string
-	States                  map[string]onboarding.State
-	Progress                preferences.Progress
-	Timeline                []string
-	Countdown               []string
+	RealTarget                         string
+	ActionFeedback                     string
+	DemoSummary                        string
+	DirectoryLabel                     string
+	SentinelEdition                    string
+	SentinelInstance                   string
+	SentinelSource                     string
+	Clusters                           []app.Cluster
+	ActiveCluster                      string
+	Hints                              map[string]hints.Hint
+	Steps                              [4]string
+	States                             map[string]onboarding.State
+	Progress                           preferences.Progress
+	Timeline                           []string
+	Countdown                          []string
+	UrgentExpiry                       []string `json:"-"`
+}
+
+// Trust describes the available verification evidence, independently of reachability.
+func (d dashboard) Trust() string {
+	if d.Demo {
+		return d.VerifiedQuorum
+	}
+	if d.Source == "OFFLINE" || d.Verification != "Verified" {
+		return d.Verification
+	}
+	return d.VerifiedQuorum
+}
+
+func (d dashboard) Contact() string {
+	if d.Source == "OFFLINE" {
+		return "Not probed"
+	}
+	if d.DirectoryReachable {
+		return "Online"
+	}
+	return "Unreachable"
 }
 
 func (s *server) realTargetLabel() string {
@@ -159,6 +181,9 @@ func (s *server) view(a *session, o ndxip.Observation, v preferences.Settings) d
 		label := left.String()
 		if left <= 0 {
 			label = "Expired"
+			d.UrgentExpiry = append(d.UrgentExpiry, e.Name+" expired")
+		} else if left <= time.Minute {
+			d.UrgentExpiry = append(d.UrgentExpiry, fmt.Sprintf("%s expires in %ds", e.Name, int(left.Seconds())))
 		}
 		d.Countdown = append(d.Countdown, label)
 	}
@@ -202,7 +227,7 @@ func (a *session) action(action string) error {
 		p.Reset()
 		a.reviewed = nil
 		a.last = m.ApprovalDecision{}
-		a.feedback = "Sample data reset (clock +0s, quorum Verified, laptop → crm Allowed, RelayGrant 1m0s). You are still in Demo Mode — use Exit demo in the top bar to leave."
+		a.feedback = "Sample data reset (clock +0s, quorum Verified, laptop → crm Allowed, RelayGrant 1m0s). You are still in Demo Mode."
 	case "advance":
 		p.Advance(30 * time.Second)
 		o := p.Topology()

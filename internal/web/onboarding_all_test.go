@@ -148,6 +148,9 @@ func TestLiveReview(t *testing.T) {
 		t.Fatal(e)
 	}
 	b := openBrowser(t, config{review: client})
+	if count := b.call("/api/approvals?count=1", ""); strings.TrimSpace(count) != `{"pending":1}` || len(b.reviewed) != 0 {
+		t.Fatal("live counts must not prepare a vote", count)
+	}
 	if !strings.Contains(b.call("/api/approvals", ""), r.IntentDigest) {
 		t.Fatal("missing intent")
 	}

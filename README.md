@@ -24,11 +24,13 @@ NDX Dash uses small capability-driven provider interfaces:
 
 ## Screenshots
 
-NDX Dash provides the same operator data in a browser console and a terminal interface.
+Use the TUI for desktop operations. The web console is designed for quick checks and approvals on a phone. Wider browsers keep the same centred, 440-pixel column.
 
 ### Web Console
 
-![NDX Dash Web Topology and Edge Grant Drawer](docs/assets/web-topology.png)
+<img src="docs/assets/web-overview.png" alt="Demo mesh health, inventory and alerts" width="260"> <img src="docs/assets/web-topology.png" alt="Topology with a directional grant from laptop to CRM" width="260">
+
+See [mobile navigation and tutorials](docs/getting-started.md#mobile-navigation).
 
 ### Terminal UI
 

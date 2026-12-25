@@ -1,0 +1,11 @@
+{
+  "projectId": "6409034794875973626",
+  "screen": "projects/6409034794875973626/screens/af8663a5ede74db9a3466df420d46d5c",
+  "designSystem": "assets/5bc92f8bd5db4b4dba09c186589b2ac2",
+  "document": "DESIGN.md",
+  "source": "designSystem.styleGuidelines",
+  "exports": [
+    "mobile/overview.html",
+    "mobile/overview.png"
+  ]
+}

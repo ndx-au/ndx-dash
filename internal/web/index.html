@@ -3,24 +3,35 @@
 {{define "flow"}}{{.FromDisplay}} → {{.ToDisplay}} · {{.Service}}{{end}}
 {{define "status"}}{{if .Revoked}}Revoked{{else}}Recorded{{end}}{{end}}
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>NDX Dash · Mesh console</title>
 <link rel="stylesheet" href="/static/app.css"><script defer src="/static/app.js"></script></head>
-<body data-cursor="{{.Cursor}}" data-token="{{.CSRF}}" data-generation="{{.Provenance.Generation}}" data-demo="{{.Demo}}" data-edition="{{.SentinelEdition}}" data-instance="{{.SentinelInstance}}" data-sentinel-source="{{.SentinelSource}}">
+<body data-home="{{if or .Connected .Review .Sentinel}}overview{{else}}welcome{{end}}" data-review="{{.Review}}" data-cursor="{{.Cursor}}" data-token="{{.CSRF}}" data-generation="{{.Provenance.Generation}}" data-demo="{{.Demo}}" data-edition="{{.SentinelEdition}}" data-instance="{{.SentinelInstance}}" data-sentinel-source="{{.SentinelSource}}">
+<svg class="symbols" aria-hidden="true">
+<symbol id="peers-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="3" r="2"/><circle cx="3" cy="12" r="2"/><circle cx="21" cy="12" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="20" r="2"/><path d="M12 5v4M5 12h4m6 0h4M7 18l3-4m7 4-3-4"/></symbol>
+<symbol id="service-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1M7 17.5h1"/></symbol>
+<symbol id="key-icon" viewBox="0 0 24 24"><circle cx="7" cy="12" r="5"/><path d="M12 12h10v4m-5-4v3M6 12h1"/></symbol>
+<symbol id="approval-icon" viewBox="0 0 24 24"><path d="M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6"/></symbol>
+</svg>
 <header>
-<b>◈ NDX Dash</b>
-<div class="mode-group">
-<strong class="badge{{if .Demo}} badge-demo{{else if .Connected}} badge-live{{end}}">{{.Source}}</strong>
-{{if .Demo}}{{if .Strict}}<span class="mode-note">Isolated --demo session</span>{{else}}<button class="exit-demo" data-source="real">Exit demo{{if .RealTarget}} → {{.RealTarget}}{{else}} (no live target){{end}}</button>{{end}}{{end}}
-</div>
+<b><svg aria-hidden="true"><use href="#peers-icon"/></svg>NDX Dash</b>
+<strong class="badge" title="{{.Source}}">{{if .Demo}}DEMO{{else}}{{.Source}}{{end}}</strong>
+{{if .Demo}}{{if .Strict}}<small>Isolated demo</small>{{else}}<button class="exit-demo" data-source="real" title="Exit demo → {{.RealTarget}}">Exit demo</button>{{end}}{{end}}
 {{if gt (len .Clusters) 1}}<select id="cluster-select" aria-label="Active cluster">{{range .Clusters}}<option value="{{.ID}}"{{if eq .ID $.ActiveCluster}} selected{{end}}>{{.Name}}</option>{{end}}</select>{{end}}
-<nav><a href="#welcome">Welcome</a><a href="#overview">Overview</a><a href="#topology">Topology</a><a href="#dns">DNS &amp; Expiry</a><a href="#sentinel">NDX Sentinel</a><a href="#approvals">Approvals</a><a href="#inspect">Bundle Inspector</a></nav>
-<div class="header-actions"><button id="hints">Hints [{{if .Hints}}ON{{else}}OFF{{end}}]</button><button id="help">Help → Tutorials</button></div>
 </header>
+<nav aria-label="Main">
+<a href="#overview"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Overview</a>
+<a href="#topology"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h7v7H2zM15 14h7v7h-7zM9 6h9v8M6 10v8h9"/></svg>Topology</a>
+<a href="#approvals"><svg aria-hidden="true"><use href="#approval-icon"/></svg>Approvals<span id="pending" aria-live="polite" hidden></span></a>
+<a href="#more"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="4" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="20" cy="12" r="1.5"/></svg>More</a>
+</nav>
 <div id="error" role="alert"></div>
 <main>
-{{range .Warnings}}<p class="warning" role="alert">{{.}}</p>{{end}}
-{{if .Demo}}<div class="demo-bar">
+{{if .Warnings}}<div class="context-alerts">{{range .Warnings}}<p class="warning" role="alert">{{.}}</p>{{end}}</div>{{end}}
+{{if .Demo}}<details class="demo-bar">
+<summary>Demo controls</summary>
+<p>{{.Source}}</p>
+{{if and .RealTarget (not .Strict)}}<p>Exit to {{.RealTarget}}</p>{{end}}
 <div class="demo-intro">
 <strong>Demo sandbox · Sample mesh: Office HQ (<code>laptop</code> → <code>crm</code> over <code>https</code>)</strong>
 <span class="demo-state">{{.DemoSummary}}</span>
@@ -34,11 +45,22 @@
 <button data-action="stale">Simulate stale</button>
 <button data-action="reset">Reset sample data</button>
 </div>
-{{if .ActionFeedback}}<div id="feedback" role="status">{{.ActionFeedback}}</div>{{end}}
-{{if .Strict}}<small>Isolated --demo session. Restart without --demo to connect a real target.</small>{{end}}
-</div>{{end}}
-<div class="layout"><article>
-
+{{if .Strict}}<small>Restart without --demo to connect a real target.</small>{{end}}
+</details>
+{{if .ActionFeedback}}<div id="feedback" role="status">{{.ActionFeedback}}</div>{{end}}{{end}}
+<button id="progress" hidden>Guided tutorials</button>
+<article>
+<section hidden id="more">
+<h1>More</h1>
+<div class="menu">
+<a href="#dns">DNS &amp; Expiry</a>
+<a href="#sentinel">NDX Sentinel</a>
+<a href="#inspect">Bundle Inspector</a>
+<a href="#welcome">Welcome &amp; setup</a>
+<button id="help">Help → Tutorials</button>
+<button id="hints">Hints [{{if .Hints}}ON{{else}}OFF{{end}}]</button>
+</div>
+</section>
 <section id="welcome">
 <h1>Welcome to NDX Dash</h1>
 <p class="lead">Inspect who can reach which service across your NDX IP mesh, supervise NDX Sentinel workflows, and review human-approval requests. Choose a <strong>Guided Tutorial</strong> below to practice safely in Demo Mode, or open your connected system directly.</p>
@@ -70,8 +92,44 @@
 </section>
 
 <section hidden id="overview">
-<h1>Mesh overview</h1>
+<h1>Overview</h1>
 {{if .Connected}}
+<div class="panel health">
+<h2>Mesh health</h2>
+<div class="health-body">
+<svg viewBox="0 0 112 112" aria-hidden="true">
+<circle r="49" cx="56" cy="56" class="fresh {{if ne .Freshness "Fresh"}}inactive{{end}}"/>
+<circle r="35" cx="56" cy="56" class="trust {{if ne .Trust "Verified"}}inactive{{end}}"/>
+<circle r="21" cx="56" cy="56" class="contact {{if ne .Contact "Online"}}inactive{{end}}"/>
+</svg>
+<dl>
+<div class="fresh"><dt>Snapshot</dt><dd>{{.Freshness}}</dd></div>
+<div class="trust"><dt>Trust</dt><dd>{{.Trust}}</dd></div>
+<div class="contact"><dt>Directory</dt><dd>{{.Contact}}</dd></div>
+</dl>
+</div>
+</div>
+<div class="metrics">
+<a href="#peers"><svg aria-hidden="true"><use href="#peers-icon"/></svg>Peers<b>{{.PeerCount}}</b></a>
+<a href="#services"><svg aria-hidden="true"><use href="#service-icon"/></svg>Services<b>{{.ServiceCount}}</b></a>
+<a href="#grants"><svg aria-hidden="true"><use href="#key-icon"/></svg>Grants<b>{{.EdgeCount}}</b></a>
+<a href="#approvals"><svg aria-hidden="true"><use href="#approval-icon"/></svg>Approvals<b id="count" aria-live="polite">{{if .Review}}…{{else}}Off{{end}}</b></a>
+</div>
+{{end}}
+{{if and .Review (not .Connected)}}<a class="panel inbox-link" href="#approvals">Pending approvals <b id="count" aria-live="polite">…</b></a>{{end}}
+{{if .Sentinel}}{{if not .Connected}}<a class="panel inbox-link" href="#sentinel">{{.SentinelEdition}} →</a>{{end}}{{end}}
+{{if or .Warnings .UrgentExpiry}}
+<div class="panel attention">
+<h2>Needs attention</h2>
+{{range .Warnings}}<p class="warning" role="alert">{{.}}</p>{{end}}
+{{range .UrgentExpiry}}<a href="#dns">{{.}} <span aria-hidden="true">›</span></a>{{end}}
+</div>
+{{end}}
+<a class="learn" href="#learn">Learn how NDX-IP works →</a>
+{{if .Connected}}
+<details class="panel">
+<summary>Mesh health details</summary>
+<p>{{if .Demo}}Trust shows the simulated directory quorum.{{else if eq .Source "OFFLINE"}}Trust shows the signature check on this file. No directory was contacted.{{else}}Verified trust requires both a valid snapshot signature and a verified directory quorum.{{end}}</p>
 <div class="cards">
 <div>
 <span class="label">Directory contacted</span>
@@ -94,6 +152,7 @@
 <small class="explain">{{.EdgeCount}} directional grants{{if .Viewer}} · Viewing as <strong>{{.Viewer}}</strong>{{end}}.</small>
 </div>
 </div>
+</details>
 {{template "hint" (index .Hints "mesh.quorum")}}
 <div class="panel">
 <h2>Data source</h2>
@@ -118,12 +177,25 @@
 {{end}}
 </section>
 
+<section hidden id="learn">
+<a href="#overview">‹ Overview</a>
+<h1>How NDX-IP works</h1>
+<div class="panel"><h2>Join the network</h2>
+<p>Your organisation enrols a laptop and a customer records server as peers. Each gets its own identity and private address.</p>
+<h2>Find a service</h2>
+<p>A directory shares signed records. A group of directory servers needs a majority, called a quorum, to agree on updates. Offline networks can distribute a signed bundle instead.</p>
+<h2>Check permission</h2>
+<p>DNS helps the laptop find the server. A grant gives the laptop permission to use a specific service. Peers exchange encrypted traffic directly or through a relay.</p>
+<h2>When access stops</h2>
+<p>A grant can expire or be revoked while the server name still resolves. Check snapshot freshness, open Topology and select Why on the grant. Review DNS &amp; Expiry for the affected records.</p>
+<a href="#welcome">Explore guided tutorials →</a></div>
+</section>
 <section hidden id="topology">
-<h1>Mesh topology &amp; access grants</h1>
+<h1>Topology</h1>
 <p class="lead">Peers are grouped by site. Select any directional grant or click <strong>Why</strong> to read a plain-English explanation of whether access is allowed and which rule decided it.</p>
 {{template "hint" (index .Hints "mesh.why")}}
 <div class="panel">
-<h2>Directional peer graph</h2>
+<h2 id="peers" tabindex="-1">Peers by site</h2>
 <div class="sites">
 {{range .Topology.Sites}}{{$site:=.ID}}
 <div>
@@ -145,22 +217,25 @@
 {{else}}<p>No recorded grants in this viewer's scope.</p>{{end}}
 </div>
 
-<h2>Accessible table view</h2>
+<div class="panel"><h2 id="services" tabindex="-1">Services</h2>
+{{range .Topology.Services}}<p><strong>{{.Name}}</strong> · Port {{.Port}}<br>Provider <code>{{.Provider}}</code></p>{{else}}<p>No services reported.</p>{{end}}
+</div>
+<h2>Inventory records</h2>
 <div class="table-wrap">
-<table>
+<table role="table">
 <caption>Peers by site</caption>
-<thead><tr><th>Site</th><th>Peer</th><th>Device ID</th></tr></thead>
-<tbody>
-{{range .Topology.Peers}}<tr><td>{{.SiteID}}</td><td><button class="inline-btn" data-peer="{{.ID}}" data-peer-name="{{.DisplayName}}" title="Full device ID: {{.ID}}">{{.DisplayName}}</button></td><td><code class="mono" title="{{.ID}}">{{.ShortID}}</code></td></tr>{{end}}
+<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Site</th><th role="columnheader" scope="col">Peer</th><th role="columnheader" scope="col">Device ID</th></tr></thead>
+<tbody role="rowgroup">
+{{range .Topology.Peers}}<tr role="row"><td role="cell" data-label="Site">{{.SiteID}}</td><td role="cell" data-label="Peer"><button class="inline-btn" data-peer="{{.ID}}" data-peer-name="{{.DisplayName}}" title="Full device ID: {{.ID}}">{{.DisplayName}}</button></td><td role="cell" data-label="Device ID"><code class="mono" title="{{.ID}}">{{.ShortID}}</code></td></tr>{{end}}
 </tbody>
 </table>
 </div>
 <div class="table-wrap">
-<table>
-<caption>Directional grants</caption>
-<thead><tr><th>Source → Target · Service</th><th>Status</th><th>Inspect</th></tr></thead>
-<tbody>
-{{range .Topology.Edges}}<tr><td><strong>{{.FromDisplay}}</strong> → <strong>{{.ToDisplay}}</strong> · <code>{{.Service}}</code></td><td class="nowrap">{{if $.Demo}}{{$.Topology.Admission.Verdict}}{{else}}{{template "status" .}}{{end}}</td><td class="nowrap"><button class="why-btn" data-from="{{.From}}" data-to="{{.To}}" data-from-name="{{.FromDisplay}}" data-to-name="{{.ToDisplay}}" data-service="{{.Service}}">Why</button></td></tr>{{end}}
+<table role="table">
+<caption id="grants" tabindex="-1">Directional grants</caption>
+<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Source → Target · Service</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Inspect</th></tr></thead>
+<tbody role="rowgroup">
+{{range .Topology.Edges}}<tr role="row"><td role="cell" data-label="Source → Target · Service"><strong>{{.FromDisplay}}</strong> → <strong>{{.ToDisplay}}</strong> · <code>{{.Service}}</code></td><td role="cell" data-label="Status" class="nowrap">{{if $.Demo}}{{$.Topology.Admission.Verdict}}{{else}}{{template "status" .}}{{end}}</td><td role="cell" data-label="Inspect" class="nowrap"><button class="why-btn" data-from="{{.From}}" data-to="{{.To}}" data-from-name="{{.FromDisplay}}" data-to-name="{{.ToDisplay}}" data-service="{{.Service}}">Why</button></td></tr>{{end}}
 </tbody>
 </table>
 </div>
@@ -180,24 +255,26 @@ Connect a mesh or enter Demo Mode to inspect scoped DNS discovery and trust expi
 </div>
 
 <h2>Discovery records</h2>
+{{if not .Topology.DNS}}<p>No DNS records available.</p>{{end}}
 <p>Mesh DNS shows where a peer can be found. Finding a peer in DNS does <strong>not</strong> grant service access — check active authorization in <a href="#topology">Topology → Why</a>.</p>
 <div class="table-wrap">
-<table>
-<thead><tr><th>DNS Name</th><th>Peer</th><th>Device ID</th></tr></thead>
-<tbody>
-{{range .Topology.DNS}}<tr><td><code>{{.Name}}</code></td><td><strong>{{.TargetDisplay}}</strong></td><td><code class="mono" title="{{.Target}}">{{.Target}}</code></td></tr>{{end}}
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">DNS Name</th><th role="columnheader" scope="col">Peer</th><th role="columnheader" scope="col">Device ID</th></tr></thead>
+<tbody role="rowgroup">
+{{range .Topology.DNS}}<tr role="row"><td role="cell" data-label="DNS Name"><code>{{.Name}}</code></td><td role="cell" data-label="Peer"><strong>{{.TargetDisplay}}</strong></td><td role="cell" data-label="Device ID"><code class="mono" title="{{.Target}}">{{.Target}}</code></td></tr>{{end}}
 </tbody>
 </table>
 </div>
 {{template "hint" (index .Hints "mesh.revoked")}}
 
 <h2>Trust &amp; expiry</h2>
+{{if not .Expiry}}<p>No expiry records available.</p>{{end}}
 <p>Each countdown below identifies the exact certificate, grant, capability, or snapshot that will expire and which authority issued it.</p>
 <div class="table-wrap">
-<table>
-<thead><tr><th>Record Type</th><th>Subject (Applies to)</th><th>Authority</th><th>Remaining</th></tr></thead>
-<tbody>
-{{range $i,$e:=.Expiry}}<tr><td class="nowrap"><strong>{{$e.Name}}</strong></td><td>{{if $e.Subject}}{{$e.Subject}}{{else}}Mesh record{{end}}</td><td>{{if $e.Authority}}{{$e.Authority}}{{else}}Mesh authority{{end}}</td><td class="nowrap">{{index $.Countdown $i}}</td></tr>{{end}}
+<table role="table">
+<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Record Type</th><th role="columnheader" scope="col">Subject (Applies to)</th><th role="columnheader" scope="col">Authority</th><th role="columnheader" scope="col">Remaining</th></tr></thead>
+<tbody role="rowgroup">
+{{range $i,$e:=.Expiry}}<tr role="row"><td role="cell" data-label="Record Type" class="nowrap"><strong>{{$e.Name}}</strong></td><td role="cell" data-label="Subject (Applies to)">{{if $e.Subject}}{{$e.Subject}}{{else}}Mesh record{{end}}</td><td role="cell" data-label="Authority">{{if $e.Authority}}{{$e.Authority}}{{else}}Mesh authority{{end}}</td><td role="cell" data-label="Remaining" class="nowrap">{{index $.Countdown $i}}</td></tr>{{end}}
 </tbody>
 </table>
 </div>
@@ -206,7 +283,7 @@ Connect a mesh or enter Demo Mode to inspect scoped DNS discovery and trust expi
 </section>
 
 <section hidden id="approvals">
-<h1>Human C3 Approval Inbox</h1>
+<h1>Approvals</h1>
 <div class="scope-box">
 <p><strong>What is C3?</strong> Consequence Class 3 (C3) marks high-impact actions—such as updating customer records or calling external systems—that require explicit human sign-off before a Hermes AI agent can proceed.</p>
 <p class="warning">C3 · Human approval required. Review who requested the action, the affected target, and the arguments before deciding. Approval does not start execution.</p>
@@ -276,7 +353,7 @@ Connect a mesh or enter Demo Mode to inspect scoped DNS discovery and trust expi
 <h1>Bundle Inspector</h1>
 {{template "hint" (index .Hints "mesh.mode0")}}
 {{if .Demo}}
-<p>You are currently in Demo Mode. Click <strong>Exit demo</strong> in the top bar to inspect real public bundle files offline.</p>
+<p>You are currently in Demo Mode. {{if .Strict}}Restart without <code>--demo</code>{{else}}Choose <strong>Exit demo</strong> in the top bar{{end}} to inspect real public bundle files offline.</p>
 {{else}}
 <div class="cards">
 <div>
@@ -303,14 +380,14 @@ Connect a mesh or enter Demo Mode to inspect scoped DNS discovery and trust expi
 
 </article>
 
-<aside hidden id="side">
-<div class="panel" hidden id="drawer" tabindex="-1">
+<dialog id="drawer" aria-labelledby="direction">
 <button id="close">Close</button>
 <h2 id="direction"></h2>
 <div id="verdict"></div>
-</div>
-<details class="panel" id="tutorial">
-<summary>Guided tutorials</summary>
+</dialog>
+<dialog id="tutorial" aria-labelledby="tutorial-title">
+<button id="dismiss">Close</button>
+<h2 id="tutorial-title">Guided tutorials</h2>
 <button data-track="sentinel">Tutorial 2 · Sentinel Server Edition</button>
 <ol id="sn-list">{{range .SentinelSteps}}<li data-check="{{.}}"><a href="#sentinel">{{if eq . "capabilities"}}Inspect capabilities{{else if eq . "kit"}}Open Customer Sync and its flow{{else if eq . "execution"}}Follow the run and read its logs{{else}}Inspect license status{{end}}</a> <strong>{{index $.States .}}</strong></li>{{end}}</ol>
 <div id="sn-progress">Demo {{len .SentinelProgress.DemoCompleted}}/4 · Verified {{len .SentinelProgress.RealVerified}}/4</div>
@@ -322,6 +399,5 @@ Connect a mesh or enter Demo Mode to inspect scoped DNS discovery and trust expi
 <p>Practised in demo · {{len .Progress.DemoCompleted}}/4</p>
 <p>Verified on real target · {{len .Progress.RealVerified}}/4</p>
 <a href="#welcome">All tutorials</a>
-</details>
-</aside>
-</div></main></body></html>
+</dialog>
+</main></body></html>
