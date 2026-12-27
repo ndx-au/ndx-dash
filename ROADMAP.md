@@ -234,7 +234,10 @@
   2. Full live producer matrix, mobile/desktop/TUI qualification, modified-client DRM negative test, and independent phase-exit verification pass `PHASE_CLEAN`.
 - **Known-bad controls** —
   1. Reintroducing a synthetic-only DTO field fails contract-drift tests; cross-source demo→real approval or nomination fails closed; modified `ndx-dash` without UI license checks still fails server-side on unlicensed Sentinel operation.
-- **Workslice mappings** — Roadmap-level until `P13` phase entry.
+- **Workslice mappings** —
+  - `P13-S01` -> [#46](https://github.com/ndx-au/ndx-dash/issues/46) (Rebuild Demo Mode under 5 anti-drift rules and streamline 3 outcome-driven tutorials; deps: `P11`, `P12`)
+  - `P13-S02` -> [#47](https://github.com/ndx-au/ndx-dash/issues/47) (Full live producer matrix, modified-client DRM negative test, quad-OS builds, and updated docs; deps: `P11`, `P12`)
+  - `P13-S03` -> [#48](https://github.com/ndx-au/ndx-dash/issues/48) (Independent P13 verification gate and M8 replacement acceptance sign-off package; deps: `P13-S01`, `P13-S02`)
 
 ### P08 — Legacy `sentinel-dash` Retirement in `ndx-au/sentinel` (Re-Gated)
 

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndx-dash",
-  "reconciled_at": "2026-12-27T09:10:45Z",
+  "reconciled_at": "2026-12-27T09:26:35Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "55bb75a7304ccc30adfb7d1c09008335dde2fe773649d3ea3ee49d3c21ea3d33",
+  "roadmap_sha256": "450967471485c8f1446c02f72b4754914956423b7305ac93567f0d7a57cab2ba",
   "phases": {
     "P00": {
       "milestone": "M0",
@@ -675,7 +675,7 @@
     },
     "P11": {
       "milestone": "M7",
-      "status": "in_progress",
+      "status": "complete",
       "required_slices": [
         "P11-S01",
         "P11-S02",
@@ -690,9 +690,9 @@
           "dependencies": [
             "P10"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T09:07:31Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T09:23:42Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/39"
           ]
@@ -705,9 +705,9 @@
           "dependencies": [
             "P11-S01"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T09:07:33Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T09:23:44Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/40"
           ]
@@ -721,9 +721,9 @@
             "P11-S01",
             "P11-S02"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T09:07:34Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T09:26:29Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/41"
           ]
@@ -733,7 +733,7 @@
     },
     "P12": {
       "milestone": "M7",
-      "status": "in_progress",
+      "status": "complete",
       "required_slices": [
         "P12-S01",
         "P12-S02",
@@ -749,9 +749,9 @@
           "dependencies": [
             "P10"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T09:07:35Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T09:23:46Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/42"
           ]
@@ -764,9 +764,9 @@
           "dependencies": [
             "P10"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T09:07:36Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T09:23:48Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/43"
           ]
@@ -780,9 +780,9 @@
             "P12-S01",
             "P12-S02"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T09:07:38Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T09:23:50Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/44"
           ]
@@ -797,9 +797,9 @@
             "P12-S02",
             "P12-S03"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T09:07:39Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T09:26:32Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/45"
           ]
@@ -809,9 +809,62 @@
     },
     "P13": {
       "milestone": "M8",
-      "status": "unplanned",
-      "required_slices": [],
-      "slices": [],
+      "status": "in_progress",
+      "required_slices": [
+        "P13-S01",
+        "P13-S02",
+        "P13-S03"
+      ],
+      "slices": [
+        {
+          "id": "P13-S01",
+          "issue_number": 46,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/46",
+          "title": "[P13-S01] Rebuild Demo Mode under 5 anti-drift rules and streamline 3 outcome-driven tutorials",
+          "dependencies": [
+            "P11",
+            "P12"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T09:23:39Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/46"
+          ]
+        },
+        {
+          "id": "P13-S02",
+          "issue_number": 47,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/47",
+          "title": "[P13-S02] Full live producer matrix, modified-client DRM negative test, quad-OS builds, and updated docs",
+          "dependencies": [
+            "P11",
+            "P12"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T09:23:40Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/47"
+          ]
+        },
+        {
+          "id": "P13-S03",
+          "issue_number": 48,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/48",
+          "title": "[P13-S03] Independent P13 verification gate and M8 replacement acceptance sign-off package",
+          "dependencies": [
+            "P13-S01",
+            "P13-S02"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T09:23:41Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/48"
+          ]
+        }
+      ],
       "anomalies": []
     }
   }
