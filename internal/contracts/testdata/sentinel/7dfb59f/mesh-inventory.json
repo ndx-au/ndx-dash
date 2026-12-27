@@ -1,0 +1,25 @@
+{
+  "identity": "ndi:aebagbafaydqqcikbmga2dqpcaireeyuculbogazdinryhi6d4qa",
+  "generation": 5004,
+  "name": "eu-west-ops",
+  "kits": [
+    "acme.crm_sync",
+    "acme.billing"
+  ],
+  "flows": [
+    {
+      "name": "sync_contacts",
+      "flow": "acme.crm_sync/sync_contacts",
+      "capability": "flow.invoke",
+      "consequence": "C2",
+      "timeout": "30s"
+    },
+    {
+      "name": "rotate_webhook",
+      "flow": "acme.billing/rotate_webhook",
+      "capability": "flow.invoke",
+      "consequence": "C3",
+      "timeout": "45s"
+    }
+  ]
+}

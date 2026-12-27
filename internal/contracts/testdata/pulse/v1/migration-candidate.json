@@ -1,0 +1,28 @@
+{
+  "schema": "ndx.migration-candidate.v1",
+  "id": "MC-2026-0001",
+  "kit": "acme.crm_sync",
+  "kit_revision": "sha256:4a9c0f1b2e3d4c5b6a79880716253443526170899a8b7c6d5e4f3a2b1c0d9e8f",
+  "stage": "nominated",
+  "source_publisher": "workstation-alice",
+  "target_server": "ops-server-eu",
+  "nominated_by": "ops-lead",
+  "nominated_unix": 1800001500,
+  "rationale": "High weekly usage across team workflows with passing revision-bound tests.",
+  "assessment": {
+    "demand": "high",
+    "readiness": "ready",
+    "risk": "low"
+  },
+  "preflight": {
+    "destination_capabilities_ok": true,
+    "required_origins": [
+      "https://api.crm.example.com"
+    ],
+    "required_secret_refs": [
+      "crm.api_token"
+    ],
+    "ndxip_grant_checked": true,
+    "ndxip_grant_allowed": true
+  }
+}

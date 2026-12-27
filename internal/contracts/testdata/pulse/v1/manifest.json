@@ -1,0 +1,19 @@
+{
+  "producer": "ndx-dash-pulse",
+  "revision": "v1",
+  "synthetic": true,
+  "fixtures": [
+    {
+      "file": "kit-observation.json",
+      "route": "POST /pulse/v1/kit-observations",
+      "schema": "ndx.kit-pulse.v1",
+      "coverage": "Privacy-minimized opted-in Companion kit observation without source code, secret values, logs, or SQLite paths"
+    },
+    {
+      "file": "migration-candidate.json",
+      "route": ".ops-base/nominations/MC-*.json",
+      "schema": "ndx.migration-candidate.v1",
+      "coverage": "Revision-bound Flag for Server Migration nomination with Demand/Readiness/Risk assessment and read-only preflight"
+    }
+  ]
+}

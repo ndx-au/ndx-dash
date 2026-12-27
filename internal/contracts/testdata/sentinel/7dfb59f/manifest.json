@@ -1,0 +1,115 @@
+{
+  "producer": "sentinel",
+  "revision": "7dfb59f",
+  "synthetic": true,
+  "fixtures": [
+    {
+      "file": "companion-identity.json",
+      "route": "GET /v2/identity (companion)",
+      "source": "internal/control/http.go, internal/localapi/api.go",
+      "coverage": "Control v2 companion identity with harness field"
+    },
+    {
+      "file": "companion-capabilities.json",
+      "route": "GET /v2/capabilities (companion)",
+      "source": "internal/control/http.go",
+      "coverage": "All dotted Control v2 capability flags including P23 proposal and native review flags"
+    },
+    {
+      "file": "companion-diagnostics.json",
+      "route": "GET /v2/diagnostics (companion)",
+      "source": "internal/control/http.go, internal/observability/loadmetrics.go",
+      "coverage": "Ledger status and full LoadSnapshot metrics structure"
+    },
+    {
+      "file": "companion-kits.json",
+      "route": "GET /hl/kt (companion)",
+      "source": "internal/localapi/api.go, internal/companion/catalog.go",
+      "coverage": "Companion kit catalog (namespace, kit_name)"
+    },
+    {
+      "file": "companion-flows.json",
+      "route": "GET /fl (companion)",
+      "source": "internal/localapi/api.go, internal/companion/catalog.go",
+      "coverage": "Companion flow catalog (ok, flows[{id, kit, name}])"
+    },
+    {
+      "file": "server-identity.json",
+      "route": "GET /v2/identity (server)",
+      "source": "internal/control/http.go, internal/api/control.go",
+      "coverage": "Control v2 server identity"
+    },
+    {
+      "file": "server-capabilities.json",
+      "route": "GET /v2/capabilities (server)",
+      "source": "internal/control/http.go, internal/api/control.go",
+      "coverage": "Server Control v2 dotted capability flags with dynamic triggers and mesh ingress"
+    },
+    {
+      "file": "server-kits.json",
+      "route": "GET /hl/kt (server)",
+      "source": "internal/api/kit_handlers.go",
+      "coverage": "Server kit catalog with enable/disable state, UI counts, and metadata"
+    },
+    {
+      "file": "server-flows.json",
+      "route": "GET /fl (server)",
+      "source": "internal/api/handlers.go, internal/api/types.go",
+      "coverage": "Server FlowListResponse with FlowResponse metadata, triggers, and FlowStats"
+    },
+    {
+      "file": "executions-page.json",
+      "route": "GET /v2/executions?blobs=0&limit=50",
+      "source": "internal/control/http.go, internal/control/ledger.go",
+      "coverage": "Paginated compact execution listing with next_cursor and omitted blobs"
+    },
+    {
+      "file": "execution-detail.json",
+      "route": "GET /v2/executions/{id}",
+      "source": "internal/control/http.go, internal/control/ledger.go",
+      "coverage": "Full execution envelope with operation, execution result/logs, and receipt"
+    },
+    {
+      "file": "execution-logs.json",
+      "route": "GET /v2/executions/{id}/logs",
+      "source": "internal/control/http.go",
+      "coverage": "JSON execution log snapshot"
+    },
+    {
+      "file": "proposals-client.json",
+      "route": "GET /v2/proposals",
+      "source": "internal/control/http.go, internal/control/proposals.go",
+      "coverage": "Client-scoped proposal listing (omits file bodies)"
+    },
+    {
+      "file": "operator-proposals.json",
+      "route": "GET /v2/operator/proposals (.sentinel/operator.sock)",
+      "source": "internal/companionreview/service.go, internal/control/proposals.go",
+      "coverage": "Bare JSON array of operator proposals covering pending_review and unknown_outcome"
+    },
+    {
+      "file": "mesh-health.json",
+      "route": "GET /ops/v1/health",
+      "source": "internal/mesh/ops_server.go",
+      "coverage": "Mesh ops health payload (identity, generation)"
+    },
+    {
+      "file": "mesh-inventory.json",
+      "route": "GET /ops/v1/inventory",
+      "source": "internal/mesh/ops_server.go",
+      "coverage": "Mesh ops inventory with SRE name, kits, and exported flows"
+    },
+    {
+      "file": "mesh-flows.json",
+      "route": "GET /ops/v1/flows",
+      "source": "internal/mesh/ops_server.go, internal/config/mesh.go",
+      "coverage": "Bare JSON array of mesh FlowExport descriptors"
+    },
+    {
+      "file": "error-envelope.json",
+      "route": "Error response envelope",
+      "source": "internal/api/errors.go, internal/control/http.go",
+      "coverage": "Structured Sentinel error envelope (ok, err, code, msg, req_id)"
+    }
+  ]
+}

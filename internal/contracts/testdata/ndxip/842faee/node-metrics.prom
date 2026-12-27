@@ -1,0 +1,30 @@
+# HELP ndx_netd_broker_requests_total Total broker IPC HTTP requests by endpoint and result.
+# TYPE ndx_netd_broker_requests_total counter
+ndx_netd_broker_requests_total{endpoint="call",result="error"} 1
+ndx_netd_broker_requests_total{endpoint="call",result="ok"} 18
+ndx_netd_broker_requests_total{endpoint="identity",result="ok"} 12
+ndx_netd_broker_requests_total{endpoint="metrics",result="ok"} 5
+# HELP ndx_netd_cert_not_after_unix Unix timestamp when the local online client TLS certificate expires.
+# TYPE ndx_netd_cert_not_after_unix gauge
+ndx_netd_cert_not_after_unix 1893456000
+# HELP ndx_netd_generation Current verified authority generation active in ndx-netd.
+# TYPE ndx_netd_generation gauge
+ndx_netd_generation 5004
+# HELP ndx_netd_handshake_failures_total Total failed overlay TLS or capability verification handshakes.
+# TYPE ndx_netd_handshake_failures_total counter
+ndx_netd_handshake_failures_total 0
+# HELP ndx_netd_peers Current number of admitted remote overlay peers.
+# TYPE ndx_netd_peers gauge
+ndx_netd_peers 5
+# HELP ndx_netd_relay_connected 1 if the outbound relay session is connected, 0 otherwise.
+# TYPE ndx_netd_relay_connected gauge
+ndx_netd_relay_connected 1
+# HELP ndx_netd_relay_grant_expires_unix Unix timestamp when the active relay grant expires.
+# TYPE ndx_netd_relay_grant_expires_unix gauge
+ndx_netd_relay_grant_expires_unix 1800001800
+# HELP ndx_netd_renewal_failures_total Total directory view or relay grant renewal failures.
+# TYPE ndx_netd_renewal_failures_total counter
+ndx_netd_renewal_failures_total 1
+# HELP ndx_netd_stale 1 if the active view is stale or expired, 0 otherwise.
+# TYPE ndx_netd_stale gauge
+ndx_netd_stale 0

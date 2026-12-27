@@ -1,0 +1,31 @@
+# HELP ndx_relay_active_connections Current number of active relay WebSocket connections.
+# TYPE ndx_relay_active_connections gauge
+ndx_relay_active_connections 5
+# HELP ndx_relay_active_sessions Current number of authenticated relay sessions.
+# TYPE ndx_relay_active_sessions gauge
+ndx_relay_active_sessions 4
+# HELP ndx_relay_cert_not_after_unix Unix timestamp when the active relay TLS server certificate expires.
+# TYPE ndx_relay_cert_not_after_unix gauge
+ndx_relay_cert_not_after_unix 1893456000
+# HELP ndx_relay_draining 1 if the relay is draining for shutdown, 0 otherwise.
+# TYPE ndx_relay_draining gauge
+ndx_relay_draining 0
+# HELP ndx_relay_forwarding_drops_total Total dropped relay forwarding datagrams by reason.
+# TYPE ndx_relay_forwarding_drops_total counter
+ndx_relay_forwarding_drops_total{reason="invalid_session"} 1
+ndx_relay_forwarding_drops_total{reason="queue_full"} 0
+ndx_relay_forwarding_drops_total{reason="rate_limit"} 2
+ndx_relay_forwarding_drops_total{reason="unauthorized"} 0
+ndx_relay_forwarding_drops_total{reason="unknown_dest"} 4
+# HELP ndx_relay_handshake_failures_total Total failed relay WebSocket or authentication handshakes.
+# TYPE ndx_relay_handshake_failures_total counter
+ndx_relay_handshake_failures_total 2
+# HELP ndx_relay_last_reload_unix Unix timestamp of the last trust reload attempt.
+# TYPE ndx_relay_last_reload_unix gauge
+ndx_relay_last_reload_unix 1800001200
+# HELP ndx_relay_reload_errors_total Total failed trust reload attempts.
+# TYPE ndx_relay_reload_errors_total counter
+ndx_relay_reload_errors_total 0
+# HELP ndx_relay_trust_revision Current monotonic compiled trust snapshot revision.
+# TYPE ndx_relay_trust_revision gauge
+ndx_relay_trust_revision 12

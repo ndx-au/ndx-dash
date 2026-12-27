@@ -1,0 +1,8 @@
+{
+  "ok": true,
+  "edition": "server",
+  "product": "server",
+  "version": "0.9.0",
+  "build": "prod",
+  "principal": "ed25519:op-server-01"
+}

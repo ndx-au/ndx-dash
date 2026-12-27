@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "logs": [
+    {
+      "level": "INFO",
+      "msg": "loaded batch of 16 records"
+    },
+    {
+      "level": "INFO",
+      "msg": "synchronized 14 records, skipped 2 unchanged"
+    }
+  ]
+}

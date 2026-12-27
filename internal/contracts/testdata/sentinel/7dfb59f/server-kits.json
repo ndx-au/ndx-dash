@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "kits": [
+    {
+      "name": "Customer Sync",
+      "namespace": "acme",
+      "kit_name": "crm_sync",
+      "description": "Synchronizes verified customer records with external CRM endpoints.",
+      "version": "1.2.0",
+      "public": false,
+      "protected": true,
+      "has_ui": true,
+      "page_count": 2,
+      "form_count": 1,
+      "on": true
+    },
+    {
+      "name": "Billing Hooks",
+      "namespace": "acme",
+      "kit_name": "billing",
+      "description": "Processes signed billing webhooks and reconciliation jobs.",
+      "version": "1.0.4",
+      "public": false,
+      "protected": true,
+      "has_ui": false,
+      "page_count": 0,
+      "form_count": 0,
+      "on": false
+    }
+  ]
+}

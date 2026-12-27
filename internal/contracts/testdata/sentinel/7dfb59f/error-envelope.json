@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "err": "RESOURCE.NOT_FOUND",
+  "code": "RESOURCE.NOT_FOUND",
+  "msg": "kit not found: acme/missing",
+  "req_id": "req-01j9synthetic000000000001"
+}

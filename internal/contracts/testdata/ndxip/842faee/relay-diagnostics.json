@@ -1,0 +1,9 @@
+{
+  "active_sessions": 4,
+  "active_connections": 5,
+  "trust_revision": 12,
+  "draining": false,
+  "cert_not_after_unix": 1893456000,
+  "last_reload_error": "",
+  "last_reload_unix": 1800001200
+}

@@ -1,0 +1,37 @@
+{
+  "producer": "ndx-ip",
+  "revision": "842faee",
+  "synthetic": true,
+  "fixtures": [
+    {
+      "file": "directory-diagnostics.json",
+      "route": "GET /v3/diagnostics",
+      "source": "directory/snapshot/api.go",
+      "coverage": "All 7 ndx-ipd diagnostics fields (mode, generation, raft_id, raft_leader, admin_count, viewer_count, cert_not_after_unix)"
+    },
+    {
+      "file": "relay-diagnostics.json",
+      "route": "GET /diagnostics, GET /v1/diagnostics",
+      "source": "relay/server.go (ServerDiagnostics)",
+      "coverage": "All 7 ndx-relay ServerDiagnostics fields (active_sessions, active_connections, trust_revision, draining, cert_not_after_unix, last_reload_error, last_reload_unix)"
+    },
+    {
+      "file": "directory-metrics.prom",
+      "route": "GET /v3/metrics",
+      "source": "directory/snapshot/api.go (metricsFamilies)",
+      "coverage": "All 10 ndx_ipd_* Prometheus 0.0.4 gauge and counter families"
+    },
+    {
+      "file": "relay-metrics.prom",
+      "route": "GET /metrics",
+      "source": "relay/server.go (metricsFamilies)",
+      "coverage": "All 9 ndx_relay_* Prometheus 0.0.4 families including labeled forwarding drops"
+    },
+    {
+      "file": "node-metrics.prom",
+      "route": "GET /metrics, GET /broker/v1/metrics",
+      "source": "broker/broker.go (MetricsFamilies)",
+      "coverage": "All 9 ndx_netd_* Prometheus 0.0.4 families including labeled broker request counters"
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "ok": true,
+  "mesh": null,
+  "ledger": true,
+  "metrics": {
+    "execution": {
+      "offered": 42,
+      "admitted": 41,
+      "started": 41,
+      "completed": 39,
+      "failed": 2,
+      "rejected": 1,
+      "active_roots": 0,
+      "max_active_roots": 3,
+      "queue_depth": 0,
+      "queue_bytes": 0
+    },
+    "latency": {
+      "queue_wait": {
+        "count": 41,
+        "sum_ms": 18.4,
+        "max_ms": 2.1,
+        "p50_ms": 0.4,
+        "p95_ms": 1.2,
+        "p99_ms": 1.9,
+        "buckets": {
+          "<1ms": 38,
+          "<5ms": 3,
+          "<10ms": 0,
+          "<25ms": 0,
+          "<50ms": 0,
+          "<100ms": 0,
+          "<250ms": 0,
+          "<500ms": 0,
+          "<1s": 0,
+          "<5s": 0,
+          ">=5s": 0
+        }
+      },
+      "flow_exec": {
+        "count": 41,
+        "sum_ms": 1480.2,
+        "max_ms": 142.5,
+        "p50_ms": 22.0,
+        "p95_ms": 88.0,
+        "p99_ms": 135.0,
+        "buckets": {
+          "<1ms": 0,
+          "<5ms": 4,
+          "<10ms": 6,
+          "<25ms": 14,
+          "<50ms": 10,
+          "<100ms": 5,
+          "<250ms": 2,
+          "<500ms": 0,
+          "<1s": 0,
+          "<5s": 0,
+          ">=5s": 0
+        }
+      },
+      "sqlite_tx": {
+        "count": 82,
+        "sum_ms": 44.1,
+        "max_ms": 4.2,
+        "p50_ms": 0.5,
+        "p95_ms": 1.8,
+        "p99_ms": 3.5,
+        "buckets": {
+          "<1ms": 74,
+          "<5ms": 8,
+          "<10ms": 0,
+          "<25ms": 0,
+          "<50ms": 0,
+          "<100ms": 0,
+          "<250ms": 0,
+          "<500ms": 0,
+          "<1s": 0,
+          "<5s": 0,
+          ">=5s": 0
+        }
+      },
+      "http_outbound": {
+        "count": 19,
+        "sum_ms": 920.0,
+        "max_ms": 96.3,
+        "p50_ms": 41.0,
+        "p95_ms": 84.0,
+        "p99_ms": 95.0,
+        "buckets": {
+          "<1ms": 0,
+          "<5ms": 0,
+          "<10ms": 1,
+          "<25ms": 3,
+          "<50ms": 9,
+          "<100ms": 6,
+          "<250ms": 0,
+          "<500ms": 0,
+          "<1s": 0,
+          "<5s": 0,
+          ">=5s": 0
+        }
+      },
+      "license_admit": {
+        "count": 41,
+        "sum_ms": 4.1,
+        "max_ms": 0.4,
+        "p50_ms": 0.1,
+        "p95_ms": 0.2,
+        "p99_ms": 0.4,
+        "buckets": {
+          "<1ms": 41,
+          "<5ms": 0,
+          "<10ms": 0,
+          "<25ms": 0,
+          "<50ms": 0,
+          "<100ms": 0,
+          "<250ms": 0,
+          "<500ms": 0,
+          "<1s": 0,
+          "<5s": 0,
+          ">=5s": 0
+        }
+      }
+    },
+    "sqlite": {
+      "tx_count": 82,
+      "busy_count": 0,
+      "checkpoint_count": 3
+    },
+    "http_outbound": {
+      "requests": 19,
+      "conn_new": 2,
+      "conn_reused": 17,
+      "errors": 0
+    },
+    "runtime": {
+      "goroutines": 14,
+      "heap_alloc_bytes": 8421376,
+      "gc_cycles": 6
+    }
+  }
+}

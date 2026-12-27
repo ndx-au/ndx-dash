@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "edition": "companion",
+  "product": "companion",
+  "version": "0.9.0",
+  "build": "dev",
+  "principal": "client:local-operator",
+  "harness": "snlite-workstation"
+}

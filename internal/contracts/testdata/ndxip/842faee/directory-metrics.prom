@@ -1,0 +1,30 @@
+# HELP ndx_ipd_admins Current number of authorized directory admin SPKIs.
+# TYPE ndx_ipd_admins gauge
+ndx_ipd_admins 2
+# HELP ndx_ipd_auth_failures_total Total directory HTTP API authentication or authorization rejections.
+# TYPE ndx_ipd_auth_failures_total counter
+ndx_ipd_auth_failures_total 3
+# HELP ndx_ipd_cert_not_after_unix Unix timestamp when the active TLS server certificate expires.
+# TYPE ndx_ipd_cert_not_after_unix gauge
+ndx_ipd_cert_not_after_unix 1893456000
+# HELP ndx_ipd_generation Current committed signed authority generation.
+# TYPE ndx_ipd_generation gauge
+ndx_ipd_generation 5004
+# HELP ndx_ipd_mode Configured ndx-ipd online mode (1=single-node, 2=Raft HA).
+# TYPE ndx_ipd_mode gauge
+ndx_ipd_mode 2
+# HELP ndx_ipd_raft_applied_index Latest Raft log index applied to the directory store.
+# TYPE ndx_ipd_raft_applied_index gauge
+ndx_ipd_raft_applied_index 14209
+# HELP ndx_ipd_raft_is_leader 1 if this Mode 2 voter is currently the Raft leader, 0 otherwise.
+# TYPE ndx_ipd_raft_is_leader gauge
+ndx_ipd_raft_is_leader 1
+# HELP ndx_ipd_raft_leader_id Observed Raft leader voter ID (0 if single-node or no leader).
+# TYPE ndx_ipd_raft_leader_id gauge
+ndx_ipd_raft_leader_id 1
+# HELP ndx_ipd_submissions_failed_total Total failed directory mutation or control submissions.
+# TYPE ndx_ipd_submissions_failed_total counter
+ndx_ipd_submissions_failed_total 1
+# HELP ndx_ipd_viewers Current number of authorized directory viewer SPKIs.
+# TYPE ndx_ipd_viewers gauge
+ndx_ipd_viewers 6

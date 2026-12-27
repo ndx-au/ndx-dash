@@ -1,0 +1,40 @@
+{
+  "schema": "ndx.kit-pulse.v1",
+  "publisher_id": "workstation-alice",
+  "sequence": 14,
+  "observed_unix": 1800001200,
+  "companion": {
+    "edition": "companion",
+    "version": "0.9.0",
+    "harness": "snlite-workstation"
+  },
+  "kits": [
+    {
+      "kit": "acme.crm_sync",
+      "revision": "sha256:4a9c0f1b2e3d4c5b6a79880716253443526170899a8b7c6d5e4f3a2b1c0d9e8f",
+      "flow_names": [
+        "sync_contacts",
+        "enrich_account"
+      ],
+      "flow_count": 2,
+      "outbound_origins": [
+        "https://api.crm.example.com"
+      ],
+      "secret_refs": [
+        "crm.api_token"
+      ],
+      "tests": {
+        "revision": "sha256:4a9c0f1b2e3d4c5b6a79880716253443526170899a8b7c6d5e4f3a2b1c0d9e8f",
+        "passed": true,
+        "total": 6,
+        "failed": 0,
+        "ran_unix": 1800001100
+      },
+      "execution_stats": {
+        "runs_7d": 28,
+        "failures_7d": 1,
+        "last_run_unix": 1800001150
+      }
+    }
+  ]
+}

@@ -96,13 +96,20 @@ func archiveTime(b []byte, now uint64) (uint64, error) {
 }
 
 func InspectBundle(bundlePath, pinPath string, now time.Time) (Observation, error) {
-	return inspect(bundlePath, pinPath, now, nil)
+	o, _, err := inspectWithStatus(bundlePath, pinPath, now, nil)
+	return o, err
+}
+
+// InspectBundleStatus verifies an offline public bundle and returns both the
+// normalized observation and post-P13 manifest/checkpoint metadata.
+func InspectBundleStatus(bundlePath, pinPath string, now time.Time) (Observation, CollectorStatus, error) {
+	return inspectWithStatus(bundlePath, pinPath, now, nil)
 }
 
 // WhyBundle verifies the archive and evaluates the specified client view.
 // A missing viewer stays out of scope even if the device has a DNS label.
 func WhyBundle(bundlePath, pinPath string, src w.ID, ref service.ServiceRef, now time.Time) (m.AdmissionExplain, error) {
-	o, err := inspect(bundlePath, pinPath, now, &request{src: src, ref: ref})
+	o, _, err := inspectWithStatus(bundlePath, pinPath, now, &request{src: src, ref: ref})
 	if err != nil {
 		return m.Evidence{}.Explain(), err
 	}
@@ -111,7 +118,8 @@ func WhyBundle(bundlePath, pinPath string, src w.ID, ref service.ServiceRef, now
 
 // InspectQuery resolves identifiers and evaluates against a single verified archive.
 func InspectQuery(bundle, pin string, now time.Time, query m.Query) (Observation, error) {
-	return inspect(bundle, pin, now, &request{named: &query})
+	o, _, err := inspectWithStatus(bundle, pin, now, &request{named: &query})
+	return o, err
 }
 
 type request struct {
@@ -120,42 +128,45 @@ type request struct {
 	ref   service.ServiceRef
 }
 
-func inspect(bundlePath, pinPath string, now time.Time, q *request) (Observation, error) {
+func inspectWithStatus(bundlePath, pinPath string, now time.Time, q *request) (Observation, CollectorStatus, error) {
 	failed := Observation{Verification: m.Failed, Provenance: m.Provenance{SourceKind: m.SourceOffline}}
+	emptyStatus := CollectorStatus{SecurityProfile: SecurityProfileUnknown, PeerRuntimeReadiness: PeerReadinessUnknown}
 	if strings.EqualFold(filepath.Base(pinPath), "state.json") {
-		return failed, privateState
+		return failed, emptyStatus, privateState
 	}
 	b, err := publicFile(bundlePath)
 	if err != nil {
-		return failed, err
+		return failed, emptyStatus, err
 	}
 	p, err := publicFile(pinPath)
 	if err != nil {
-		return failed, err
+		return failed, emptyStatus, err
 	}
 	name := filepath.Base(bundlePath)
 	if !strings.HasPrefix(name, "bundle-") || !strings.HasSuffix(name, ".ndx") || len(name) <= len("bundle-.ndx") || filepath.Base(pinPath) != "pin.json" {
-		return failed, errors.New("expected bundle-*.ndx and independent pin.json")
+		return failed, emptyStatus, errors.New("expected bundle-*.ndx and independent pin.json")
 	}
 	var pin enrollment.Pin
 	d := json.NewDecoder(bytes.NewReader(p))
 	d.DisallowUnknownFields()
 	if d.Decode(&pin) != nil || d.Decode(new(any)) != io.EOF || pin.OnlineMode != 0 {
-		return failed, errors.New("invalid Mode 0 pin")
+		return failed, emptyStatus, errors.New("invalid Mode 0 pin")
 	}
 	at, err := archiveTime(b, uint64(now.Unix()))
 	if err != nil {
-		return failed, err
+		return failed, emptyStatus, err
 	}
 	next := pin
 	records, err := enrollment.VerifyRecords(&next, b, at)
 	if err != nil {
-		return failed, err
+		return failed, emptyStatus, err
 	}
 	source := m.Provenance{SourceKind: m.SourceOffline, ProfileID: fmt.Sprintf("%x", pin.Network), InstanceID: name, Generation: next.Generation}
 	o := normalize(records, next, source, now)
+	meta := extractMetadata(records, next)
 	if at < uint64(now.Unix()) {
 		o.Freshness = m.Stale
+		meta.Stale = true
 		o.Value.Admission = m.Evidence{Freshness: m.Stale}.Explain()
 		o.Value.Warnings = []string{"Expired archive. Historical signatures only."}
 	}
@@ -165,7 +176,7 @@ func inspect(bundlePath, pinPath string, now time.Time, q *request) (Observation
 			q.src, q.ref, ok = resolve(records, *q.named)
 			if !ok {
 				o.Value.Admission = m.Evidence{Freshness: o.Freshness}.Explain()
-				return o, nil
+				return o, meta, nil
 			}
 		}
 		dns := slices.ContainsFunc(o.Value.DNS, func(r m.DNSRecord) bool { return r.Target == device(q.ref.Provider) })
@@ -175,13 +186,13 @@ func inspect(bundlePath, pinPath string, now time.Time, q *request) (Observation
 			if view, ok := r.Body.Fields.(w.PeerView); ok && view.Viewer == q.src {
 				t, err := admission.Compile(&pin, b, q.src, at)
 				if err != nil {
-					return failed, err
+					return failed, emptyStatus, err
 				}
 				o.Value.Admission = Why(t, q.src, q.ref, dns, o.Freshness, now)
 				break
 			}
 		}
-		return o, nil
+		return o, meta, nil
 	}
 	// Include a sample explanation for the first grant, evaluated as its client.
 	if len(o.Value.Edges) > 0 {
@@ -189,14 +200,38 @@ func inspect(bundlePath, pinPath string, now time.Time, q *request) (Observation
 			if g, ok := r.Body.Fields.(w.ServiceGrant); ok {
 				t, err := admission.Compile(&pin, b, g.Client, at)
 				if err != nil {
-					return failed, err
+					return failed, emptyStatus, err
 				}
 				o.Value.Admission = explainGrant(t, g, records, o.Freshness, now)
 				break
 			}
 		}
 	}
-	return o, nil
+	return o, meta, nil
+}
+
+func extractMetadata(rs records, pin enrollment.Pin) CollectorStatus {
+	var manifest w.NetworkManifest
+	if rec, ok := rs[pin.ManifestID]; ok {
+		manifest, _ = rec.Body.Fields.(w.NetworkManifest)
+	}
+	profile := manifest.Profile
+	if profile == 0 {
+		profile = pin.Profile
+	}
+	floor := uint64(manifest.Minimum)
+	if floor == 0 {
+		floor = 1
+	}
+	return CollectorStatus{
+		Generation:           pin.Generation,
+		ViewSequence:         pin.ViewSequence,
+		CheckpointID:         formatIDHex(pin.Checkpoint),
+		CheckpointFloor:      floor,
+		SecurityProfile:      FormatSecurityProfile(profile),
+		ProfileCode:          profile,
+		PeerRuntimeReadiness: PeerReadinessUnknown,
+	}
 }
 
 type records = map[w.ID]w.Record
@@ -222,9 +257,14 @@ func explainGrant(t *admission.Table, g w.ServiceGrant, rs records, f m.Freshnes
 }
 func device(id w.ID) string { return identity.DeviceID(id).String() }
 func normalize(rs records, pin enrollment.Pin, source m.Provenance, now time.Time) Observation {
+	manifest := rs[pin.ManifestID].Body.Fields.(w.NetworkManifest)
+	profile := manifest.Profile
+	if profile == 0 {
+		profile = pin.Profile
+	}
 	o := m.Observe(source, now, m.Topology{
 		Generation: pin.Generation,
-		Authority:  fmt.Sprintf("Network %x · Root %x · Mode %d", pin.Network[:4], pin.Authority.Root[:4], pin.OnlineMode),
+		Authority:  fmt.Sprintf("Network %x · Root %x · Mode %d · %s", pin.Network[:4], pin.Authority.Root[:4], pin.OnlineMode, FormatSecurityProfile(profile)),
 	})
 	if pin.OnlineMode == 0 {
 		o.Value.Viewer = "Offline bundle archive (all recorded peers)"
@@ -234,7 +274,6 @@ func normalize(rs records, pin enrollment.Pin, source m.Provenance, now time.Tim
 	v := &o.Value
 	v.Admission = m.Evidence{Freshness: m.Fresh}.Explain()
 	sites := map[uint16]string{}
-	manifest := rs[pin.ManifestID].Body.Fields.(w.NetworkManifest)
 	for _, s := range manifest.Sites {
 		sites[s.Subnet] = string(s.Label)
 		v.Sites = append(v.Sites, m.Site{ID: string(s.Label), Name: string(s.Label)})

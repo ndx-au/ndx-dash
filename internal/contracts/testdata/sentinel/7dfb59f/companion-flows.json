@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "flows": [
+    {
+      "id": "acme-crm_sync:sync_contacts",
+      "kit": "acme.crm_sync",
+      "name": "sync_contacts"
+    },
+    {
+      "id": "agent-invoice_helper:draft_summary",
+      "kit": "agent.invoice_helper",
+      "name": "draft_summary"
+    }
+  ]
+}

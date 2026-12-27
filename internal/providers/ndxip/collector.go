@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -42,15 +41,18 @@ type Config struct {
 	Bus          *events.Bus
 }
 type Collector struct {
-	cfg        Config
-	supervisor snapshot.Supervisor
-	mu         sync.RWMutex
-	current    Observation
-	records    records
-	table      *admission.Table
-	reachable  bool
-	certs      []m.ExpiryItem
-	started    bool
+	cfg         Config
+	supervisor  snapshot.Supervisor
+	mu          sync.RWMutex
+	current     Observation
+	records     records
+	table       *admission.Table
+	reachable   bool
+	certs       []m.ExpiryItem
+	directories []DirectoryReport
+	status      CollectorStatus
+	rev         uint64
+	started     bool
 	// Only the supervisor goroutine advances this floor.
 	floor *enrollment.Pin
 }
@@ -112,6 +114,35 @@ func (c *Collector) Topology() Observation {
 	}
 	return o
 }
+
+// Directories returns a copy of the latest per-directory /v3/diagnostics reports.
+func (c *Collector) Directories() []DirectoryReport {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return slices.Clone(c.directories)
+}
+
+// CollectorStatus returns post-P13 stream metadata (security profile, checkpoint,
+// view sequence, observation revision) together with per-directory reports.
+func (c *Collector) CollectorStatus() CollectorStatus {
+	c.mu.RLock()
+	st := c.status
+	dirs := slices.Clone(c.directories)
+	c.mu.RUnlock()
+
+	if st.SecurityProfile == "" {
+		st.SecurityProfile = SecurityProfileUnknown
+	}
+	if st.PeerRuntimeReadiness == "" {
+		st.PeerRuntimeReadiness = PeerReadinessUnknown
+	}
+	diag := c.supervisor.Diagnostics()
+	st.ActiveStream = diag.ActiveStream
+	st.Stale = diag.Stale || diag.ActiveStream == ""
+	st.Failovers = diag.Failovers
+	st.Directories = dirs
+	return st
+}
 func (c *Collector) Why(src w.ID, ref service.ServiceRef, now time.Time) m.AdmissionExplain {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -171,6 +202,9 @@ func (c *Collector) restore() (enrollment.Pin, error) {
 	}
 	if saved.Viewer != cfg.Viewer || p.Network != b.Network || p.Authority != b.Authority || p.Directory != b.Directory || p.Prefix != b.Prefix || p.OnlineMode != b.OnlineMode || p.Quarantined {
 		return p, w.Fail(w.TRUST, "collector pin mismatch")
+	}
+	if b.Profile == w.ProfilePQStrict && p.Profile != w.ProfilePQStrict {
+		return p, w.Fail(w.POLICY, "collector profile downgrade")
 	}
 	if p.Generation < b.Generation || p.Manifest < b.Manifest || p.ViewSequence < b.ViewSequence || p.VerifiedAt < b.VerifiedAt {
 		return p, w.Fail(w.ROLLBACK, "collector pin floor")
@@ -238,14 +272,20 @@ func (c *Collector) apply(raw [][]byte) error {
 	if err = c.cfg.Store.Put(m.Observation[string]{Value: string(b), Provenance: p, Verification: m.Verified, Freshness: m.Fresh, ObservedAt: now}); err != nil {
 		return err
 	}
+	meta := extractMetadata(rs, next)
 	c.mu.Lock()
+	c.rev++
+	rev := c.rev
+	meta.ObservationRevision = rev
 	c.floor = &next
 	c.current = o
 	c.records = rs
 	c.table = t
+	c.status = meta
 	c.mu.Unlock()
 	if c.cfg.Bus != nil {
-		_ = c.cfg.Bus.Publish(events.Event{Provenance: p, Topic: "topology", Payload: fmt.Sprint(next.Generation), Timestamp: now})
+		payload := fmt.Sprintf("%d:%d:%d", next.Generation, next.ViewSequence, rev)
+		_ = c.cfg.Bus.Publish(events.Event{Provenance: p, Topic: "topology", Payload: payload, Timestamp: now})
 	}
 	return nil
 }
@@ -295,26 +335,24 @@ func (c *Collector) Run(ctx context.Context) (err error) {
 func (c *Collector) poll(ctx context.Context) {
 	reachable := false
 	var items []m.ExpiryItem
+	reports := make([]DirectoryReport, 0, len(c.cfg.Streams))
 	for _, s := range c.cfg.Streams {
-		u, _ := url.Parse(s)
 		probe, cancel := context.WithTimeout(ctx, 3*time.Second)
-		req, _ := http.NewRequestWithContext(probe, "GET", u.Scheme+"://"+u.Host+"/v3/diagnostics", nil)
-		resp, err := c.cfg.Client.Do(req)
-		if err == nil {
-			reachable = true
-			// raft_leader is a local report. Wave 1 supplies no quorum certificate.
-			var d struct {
-				Expiry int64 `json:"cert_not_after_unix"`
-			}
-			if resp.StatusCode == 200 && resp.TLS != nil && consensus.Hybrid(*resp.TLS) == nil && json.NewDecoder(io.LimitReader(resp.Body, 65536)).Decode(&d) == nil && d.Expiry > 0 {
-				items = append(items, m.ExpiryItem{Name: "Directory certificate " + u.Host, Subject: u.Host, Authority: "Directory TLS certificate", Expires: time.Unix(d.Expiry, 0)})
-			}
-			resp.Body.Close()
-		}
+		report := ProbeDirectory(probe, c.cfg.Client, s)
 		cancel()
+		reports = append(reports, report)
+		if report.Reachable {
+			reachable = true
+		}
+		// raft_leader is a local report, not a verified quorum certificate.
+		// Only authorized (HTTP 200) responses contribute certificate expiry items.
+		if report.Authorized && report.CertNotAfterUnix > 0 {
+			items = append(items, m.ExpiryItem{Name: "Directory certificate " + report.Endpoint, Subject: report.Endpoint, Authority: "Directory TLS certificate", Expires: time.Unix(report.CertNotAfterUnix, 0)})
+		}
 	}
 	c.mu.Lock()
 	c.reachable = reachable
 	c.certs = items
+	c.directories = reports
 	c.mu.Unlock()
 }

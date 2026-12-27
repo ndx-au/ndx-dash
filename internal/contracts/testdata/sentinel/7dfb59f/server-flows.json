@@ -1,0 +1,38 @@
+{
+  "flows": [
+    {
+      "id": "acme-crm_sync:sync_contacts",
+      "name": "sync_contacts",
+      "desc": "Synchronize updated contacts in batches.",
+      "ver": "1.2.0",
+      "params": {
+        "batch_size": "integer",
+        "dry_run": "boolean"
+      },
+      "kit": "acme.crm_sync",
+      "src": "kit",
+      "triggers": [
+        "cron:0 */15 * * *"
+      ],
+      "stats": {
+        "last_run": "2027-01-15T08:30:00Z",
+        "run_count": 148
+      }
+    },
+    {
+      "id": "acme-billing:rotate_webhook",
+      "name": "rotate_webhook",
+      "desc": "Rotate signing secret on billing webhook endpoint.",
+      "ver": "1.0.4",
+      "params": {
+        "target_env": "string"
+      },
+      "kit": "acme.billing",
+      "src": "kit",
+      "stats": {
+        "last_run": "2027-01-14T22:00:00Z",
+        "run_count": 6
+      }
+    }
+  ]
+}

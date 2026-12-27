@@ -1,0 +1,52 @@
+{
+  "ok": true,
+  "err": "",
+  "code": "",
+  "operation": {
+    "principal": "ed25519:op-server-01",
+    "scope": "server",
+    "operation_id": "op-20270115-0002",
+    "kit": "acme.crm_sync",
+    "flow": "sync_contacts",
+    "revision": "sha256:4a9c0f1b2e3d4c5b6a79880716253443526170899a8b7c6d5e4f3a2b1c0d9e8f",
+    "causation_id": "cron-20270115-0830",
+    "intent_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "execution": {
+    "principal": "ed25519:op-server-01",
+    "scope": "server",
+    "operation_id": "op-20270115-0002",
+    "kit": "acme.crm_sync",
+    "flow": "sync_contacts",
+    "revision": "sha256:4a9c0f1b2e3d4c5b6a79880716253443526170899a8b7c6d5e4f3a2b1c0d9e8f",
+    "causation_id": "cron-20270115-0830",
+    "intent_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "execution_id": "exec-01j9synthetic000000000002",
+    "attempt_id": "att-01j9synthetic000000000002",
+    "status": "completed",
+    "result": {
+      "synced": 14,
+      "skipped": 2
+    },
+    "logs": [
+      {
+        "level": "INFO",
+        "msg": "loaded batch of 16 records"
+      },
+      {
+        "level": "INFO",
+        "msg": "synchronized 14 records, skipped 2 unchanged"
+      }
+    ],
+    "error_code": "",
+    "error_message": "",
+    "created_unix": 1800001800,
+    "updated_unix": 1800001804
+  },
+  "receipt": {
+    "execution_id": "exec-01j9synthetic000000000002",
+    "status": "completed",
+    "intent_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "error_code": ""
+  }
+}

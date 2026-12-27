@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "executions": [
+    {
+      "principal": "ed25519:op-server-01",
+      "scope": "server",
+      "operation_id": "op-20270115-0002",
+      "kit": "acme.crm_sync",
+      "flow": "sync_contacts",
+      "revision": "sha256:4a9c0f1b2e3d4c5b6a79880716253443526170899a8b7c6d5e4f3a2b1c0d9e8f",
+      "causation_id": "cron-20270115-0830",
+      "intent_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "execution_id": "exec-01j9synthetic000000000002",
+      "attempt_id": "att-01j9synthetic000000000002",
+      "status": "completed",
+      "result": null,
+      "logs": [],
+      "error_code": "",
+      "error_message": "",
+      "created_unix": 1800001800,
+      "updated_unix": 1800001804
+    },
+    {
+      "principal": "ed25519:op-server-01",
+      "scope": "server",
+      "operation_id": "op-20270115-0001",
+      "kit": "acme.crm_sync",
+      "flow": "sync_contacts",
+      "revision": "sha256:4a9c0f1b2e3d4c5b6a79880716253443526170899a8b7c6d5e4f3a2b1c0d9e8f",
+      "causation_id": "cron-20270115-0815",
+      "intent_digest": "7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069",
+      "execution_id": "exec-01j9synthetic000000000001",
+      "attempt_id": "att-01j9synthetic000000000001",
+      "status": "failed",
+      "result": null,
+      "logs": [],
+      "error_code": "FLOW.FAILED",
+      "error_message": "upstream timeout after 5s",
+      "created_unix": 1800000900,
+      "updated_unix": 1800000905
+    }
+  ],
+  "next_cursor": 42
+}

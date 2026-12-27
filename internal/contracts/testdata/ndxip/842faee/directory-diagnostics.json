@@ -1,0 +1,9 @@
+{
+  "mode": 2,
+  "generation": 5004,
+  "raft_id": 1,
+  "raft_leader": 1,
+  "admin_count": 2,
+  "viewer_count": 6,
+  "cert_not_after_unix": 1893456000
+}

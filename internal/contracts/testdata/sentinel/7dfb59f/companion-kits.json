@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "kits": [
+    {
+      "namespace": "acme",
+      "kit_name": "crm_sync"
+    },
+    {
+      "namespace": "agent",
+      "kit_name": "invoice_helper"
+    }
+  ]
+}
