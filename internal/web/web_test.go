@@ -381,18 +381,85 @@ func TestWalkthroughLegibilityChecks(t *testing.T) {
 func TestMobileOverview(t *testing.T) {
 	b := openBrowser(t, fixture(t))
 	page := b.call("/", "")
-	for _, want := range []string{`data-home="overview"`, "Not probed", "Topology", "Approvals", `href="#more"`, `id="services"`, `id="grants"`, `<dialog id="drawer"`} {
+	for _, want := range []string{
+		`data-home="mesh"`,
+		`href="#mesh"`,
+		`href="#fleet"`,
+		`href="#opsbase"`,
+		`href="#reviews"`,
+		"Not probed",
+		"Topology",
+		"Infrastructure",
+		"Trust",
+		`id="services"`,
+		`id="grants"`,
+		`<dialog id="drawer"`,
+		`id="inspector"`,
+		`id="attention-popover"`,
+	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing %q", want)
 		}
 	}
 	b.call("/api/source/switch", `{"source":"demo"}`)
-	if !strings.Contains(b.call("/", ""), "RelayGrant expires in 60s") {
-		t.Fatal("missing expiry warning")
+	demoHTML := b.call("/", "")
+	for _, want := range []string{
+		"RelayGrant expires in 60s",
+		"Leader reports are per-directory local claims and do not prove verified quorum.",
+		"PQ_STRICT",
+		"Not reported by node",
+		"dir-1.demo.example:8443",
+		"dir-2.demo.example:8443",
+		"403 Rejected",
+		"relay-1.demo.example:9443",
+		"relay-2.demo.example:9443",
+		"Draining",
+	} {
+		if !strings.Contains(demoHTML, want) {
+			t.Fatalf("missing demo 4-pillar infrastructure/trust copy %q", want)
+		}
 	}
 	b.action("quorum")
 	if !strings.Contains(b.call("/", ""), "<dt>Trust</dt><dd>Unverified</dd>") {
 		t.Fatal("reachable directory masked quorum failure")
+	}
+}
+
+func TestMeshInfrastructureAndOpsBaseAPI(t *testing.T) {
+	b := openBrowser(t, config{demo: true})
+	var infra MeshInfrastructure
+	if err := json.Unmarshal([]byte(b.call("/api/mesh/infrastructure", "")), &infra); err != nil {
+		t.Fatal(err)
+	}
+	if len(infra.Directories) != 2 || !infra.Directories[0].Authorized || infra.Directories[1].Authorized || infra.Directories[1].StatusCode != 403 {
+		t.Fatalf("unexpected demo directories: %+v", infra.Directories)
+	}
+	if len(infra.Relays) != 2 || infra.Relays[0].Draining || !infra.Relays[1].Draining {
+		t.Fatalf("unexpected demo relays: %+v", infra.Relays)
+	}
+	if infra.SecurityProfile != "PQ_STRICT" || infra.PeerReadinessLabel != "Not reported by node" {
+		t.Fatalf("unexpected security posture: %+v", infra)
+	}
+	// Generation mismatch must fail closed with 409.
+	staleInfra := b.request("/api/mesh/infrastructure", "")
+	staleInfra.Header.Set("X-Generation", "999")
+	b.check(staleInfra, 409)
+
+	// Ops-Base demo catalog and Flag for Server Migration hook.
+	var ops OpsBaseResponse
+	if err := json.Unmarshal([]byte(b.call("/api/opsbase", "")), &ops); err != nil {
+		t.Fatal(err)
+	}
+	if !ops.Configured || len(ops.Kits) < 4 {
+		t.Fatalf("unexpected demo opsbase: %+v", ops)
+	}
+	badFlag := b.request("/api/opsbase/flag", `{"kit_id":"personal.daily-brief","generation":1}`)
+	badFlag.Header.Del("X-CSRF-Token")
+	b.check(badFlag, 403)
+	b.check(b.request("/api/opsbase/flag", `{"kit_id":"personal.daily-brief","generation":999}`), 409)
+	flagResp := b.call("/api/opsbase/flag", `{"kit_id":"personal.daily-brief","destination_target":"Operations","generation":1}`)
+	if !strings.Contains(flagResp, "draft candidate only") || !strings.Contains(flagResp, "nominated") {
+		t.Fatalf("unexpected flag response: %s", flagResp)
 	}
 }
 

@@ -34,8 +34,15 @@ func Parse(args []string) (m.Query, error) {
 	fs := flag.NewFlagSet("why", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	Bind(fs, &q)
-	if len(args) == 3 && args[0] != "" && args[0][0] != '-' {
-		args = []string{"--from", args[0], "--to", args[1], "--service", args[2]}
+	if len(args) >= 3 && len(args) <= 5 && args[0] != "" && args[0][0] != '-' {
+		flagArgs := []string{"--from", args[0], "--to", args[1], "--service", args[2]}
+		if len(args) >= 4 {
+			flagArgs = append(flagArgs, "--action", args[3])
+		}
+		if len(args) == 5 {
+			flagArgs = append(flagArgs, "--class", args[4])
+		}
+		args = flagArgs
 	}
 	if err := fs.Parse(args); err != nil {
 		return q, err

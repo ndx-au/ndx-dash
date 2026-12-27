@@ -25,6 +25,7 @@ var errHistoryPersist = errors.New("event history persistence failed")
 type session struct {
 	reviewed      map[string]m.ApprovalRequest
 	last          m.ApprovalDecision
+	flaggedKits   map[string]*m.MigrationCandidate
 	mu            sync.Mutex
 	used          time.Time
 	csrf          string
@@ -110,6 +111,7 @@ func (s *server) switchCluster(a *session, clusterID string) error {
 	a.feedback = ""
 	a.reviewed = nil
 	a.last = m.ApprovalDecision{}
+	a.flaggedKits = nil
 	cachedObs.Provenance = p
 	if err := a.clusters.SetSnapshot(p, cachedObs); err != nil {
 		return err
@@ -188,6 +190,7 @@ func (s *server) switchTo(a *session, practice bool) error {
 	a.feedback = ""
 	a.reviewed = nil
 	a.last = m.ApprovalDecision{}
+	a.flaggedKits = nil
 	ev := events.Event{Topic: "source", Payload: "changed", Provenance: p, Timestamp: time.Now()}
 	if s.history != nil && p.SourceKind != m.SourceDemo {
 		if err := s.history.Append(ev); err != nil {

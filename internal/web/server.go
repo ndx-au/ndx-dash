@@ -36,7 +36,20 @@ import (
 
 //go:embed static/* index.html
 var assets embed.FS
-var page = template.Must(template.ParseFS(assets, "index.html"))
+var page = template.Must(template.New("index.html").Funcs(template.FuncMap{
+	"formatUnix": func(u int64) string {
+		if u <= 0 {
+			return "—"
+		}
+		return time.Unix(u, 0).UTC().Format("2006-01-02 15:04 UTC")
+	},
+	"formatMs": func(d time.Duration) string {
+		if d <= 0 {
+			return "—"
+		}
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	},
+}).ParseFS(assets, "index.html"))
 
 // EmbeddedAssets returns the embedded static Web UI filesystem.
 func EmbeddedAssets() embed.FS { return assets }
@@ -50,6 +63,8 @@ type Options struct {
 	Pin          string
 	Token        string
 	TargetClient *sentinel.Client
+	FleetTargets []FleetTarget
+	RelayClients []*ndxip.RelayClient
 	ReviewClient *hermes.Client
 	Live         *ndxip.Collector
 	Clusters     []app.Cluster
@@ -64,6 +79,8 @@ func NewHandler(opt Options) (http.Handler, error) {
 		config: config{
 			review:       opt.ReviewClient,
 			targetClient: opt.TargetClient,
+			fleet:        opt.FleetTargets,
+			relays:       opt.RelayClients,
 			live:         opt.Live,
 			clusters:     opt.Clusters,
 			token:        opt.Token,
@@ -90,6 +107,8 @@ const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src
 type config struct {
 	review                                                                         *hermes.Client
 	targetClient                                                                   *sentinel.Client
+	fleet                                                                          []FleetTarget
+	relays                                                                         []*ndxip.RelayClient
 	live                                                                           *ndxip.Collector
 	clusters                                                                       []app.Cluster
 	listen, socket, cert, key, token, publicHost, bundle, pin, prefs, eventLog     string

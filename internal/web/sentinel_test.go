@@ -13,6 +13,8 @@ import (
 
 	"github.com/ndx-au/ndx-dash/internal/onboarding"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel"
+	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/catalog"
+	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/control"
 )
 
 func TestTrackTwo(t *testing.T) {
@@ -139,4 +141,168 @@ func TestRemoteUnixCompanion(t *testing.T) {
 	b.check(r, 403)
 	r.RemoteAddr = "127.0.0.1:443"
 	b.check(r, 502)
+}
+
+func TestMultiInstanceFleetAPI(t *testing.T) {
+	t.Run("demo", func(t *testing.T) {
+		b := openBrowser(t, config{demo: true})
+		var list FleetListResponse
+		if err := json.Unmarshal([]byte(b.call("/api/fleet", "")), &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list.Instances) != 3 {
+			t.Fatalf("expected 3 demo fleet instances, got %d", len(list.Instances))
+		}
+		// Operations server has nil License; executions must still be accessible.
+		var opsFound bool
+		for _, inst := range list.Instances {
+			if inst.TargetID == "ops-server" {
+				opsFound = true
+				if inst.License != nil {
+					t.Fatal("expected ops-server demo license to be optional/nil")
+				}
+			}
+		}
+		if !opsFound {
+			t.Fatal("missing ops-server")
+		}
+		// Finance Automation kits include a load_error row.
+		var kits FleetKitsResponse
+		if err := json.Unmarshal([]byte(b.call("/api/fleet/fin-server/kits", "")), &kits); err != nil {
+			t.Fatal(err)
+		}
+		var sawLoadErr bool
+		for _, k := range kits.Kits {
+			if k.LoadError != "" {
+				sawLoadErr = true
+			}
+		}
+		if !sawLoadErr || len(kits.Flows) == 0 {
+			t.Fatalf("expected load_error kit and flows, got %+v", kits)
+		}
+		// Pagination with blobs=0.
+		var page1 FleetExecutionsResponse
+		if err := json.Unmarshal([]byte(b.call("/api/fleet/fin-server/executions?limit=2", "")), &page1); err != nil {
+			t.Fatal(err)
+		}
+		if page1.Blobs != 0 || len(page1.Executions) != 2 || page1.NextCursor != 2 {
+			t.Fatalf("unexpected page1: %+v", page1)
+		}
+		// JSON log snapshot.
+		var logs FleetLogsResponse
+		if err := json.Unmarshal([]byte(b.call("/api/fleet/fin-server/executions/exec-fin-104/logs", "")), &logs); err != nil {
+			t.Fatal(err)
+		}
+		if len(logs.Logs) == 0 {
+			t.Fatal("expected demo execution log lines")
+		}
+		// Operations server executions work cleanly with no license.
+		var opsExecs FleetExecutionsResponse
+		if err := json.Unmarshal([]byte(b.call("/api/fleet/ops-server/executions", "")), &opsExecs); err != nil {
+			t.Fatal(err)
+		}
+		if len(opsExecs.Executions) == 0 {
+			t.Fatal("missing executions when license is absent")
+		}
+	})
+
+	t.Run("live_control_and_companion_guard", func(t *testing.T) {
+		var companionHits atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer tok-live" {
+				w.WriteHeader(403)
+				return
+			}
+			switch r.URL.Path {
+			case "/v2/identity":
+				fmt.Fprint(w, `{"ok":true,"edition":"server","product":"sentinel","version":"2.5.0","build":"abc","principal":"ops"}`)
+			case "/v2/capabilities":
+				fmt.Fprint(w, `{"ok":true,"edition":"server","api_version":"2","control.v2":true,"ledger.durable":true}`)
+			case "/v2/health/live", "/v2/health/ready":
+				fmt.Fprint(w, `{"ok":true}`)
+			case "/v2/diagnostics":
+				fmt.Fprint(w, `{"ok":true,"ledger":true}`)
+			case "/hl/kt":
+				fmt.Fprint(w, `{"ok":true,"kits":[{"namespace":"ops","kit_name":"sync","name":"Sync","on":true},{"dir_name":"bad-kit","load_error":"invalid manifest"}]}`)
+			case "/fl":
+				fmt.Fprint(w, `{"flows":[{"id":"f1","name":"run-sync","kit":"ops.sync"}]}`)
+			case "/v2/executions":
+				if r.URL.Query().Get("blobs") != "0" {
+					t.Errorf("expected blobs=0, got %q", r.URL.RawQuery)
+				}
+				fmt.Fprint(w, `{"ok":true,"executions":[{"execution_id":"ex-1","kit":"ops.sync","flow":"run-sync","status":"succeeded"}]}`)
+			case "/v2/executions/ex-1/logs":
+				fmt.Fprint(w, `{"ok":true,"logs":[{"level":"info","msg":"started"},{"level":"info","msg":"Authorization: Bearer tok-live"}]}`)
+			default:
+				w.WriteHeader(404)
+			}
+		}))
+		defer srv.Close()
+
+		compSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			companionHits.Add(1)
+			fmt.Fprint(w, `{"ok":true,"edition":"companion","product":"sentinel","version":"2.5.0","build":"abc","principal":"me"}`)
+		}))
+		defer compSrv.Close()
+
+		ctrlSrv, err := control.New(control.Config{Transport: control.TransportServerHTTP, URL: srv.URL, Bearer: "tok-live"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		catSrv, err := catalog.New(ctrlSrv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctrlComp, err := control.New(control.Config{Transport: control.TransportCompanionLocal, URL: compSrv.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		catComp, err := catalog.New(ctrlComp)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		b := openBrowser(t, config{
+			fleet: []FleetTarget{
+				{ID: "srv-1", Name: "Primary Server", Edition: "server", Transport: "https", Control: ctrlSrv, Catalog: catSrv},
+				{ID: "comp-1", Name: "Local Companion", Edition: "companion", Transport: "local", Control: ctrlComp, Catalog: catComp},
+			},
+		})
+
+		// Non-loopback caller must get 403 on Companion fleet drill-downs without hitting upstream.
+		remReq := b.request("/api/fleet/comp-1/kits", "")
+		remReq.RemoteAddr = "192.0.2.9:443"
+		b.check(remReq, 403)
+		if companionHits.Load() != 0 {
+			t.Fatal("remote request reached Companion fleet endpoint")
+		}
+
+		// Generation mismatch -> 409.
+		stale := b.request("/api/fleet", "")
+		stale.Header.Set("X-Generation", "999")
+		b.check(stale, 409)
+
+		// Server fleet summary + kits + executions (blobs=0) + redacted logs.
+		var list FleetListResponse
+		if err := json.Unmarshal([]byte(b.call("/api/fleet", "")), &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list.Instances) != 2 || list.Instances[0].LoadErrorCount != 1 || list.Instances[0].License != nil {
+			t.Fatalf("unexpected live fleet list: %+v", list.Instances)
+		}
+		var kits FleetKitsResponse
+		if err := json.Unmarshal([]byte(b.call("/api/fleet/srv-1/kits", "")), &kits); err != nil {
+			t.Fatal(err)
+		}
+		if len(kits.Kits) != 2 || kits.Kits[0].LoadError == "" {
+			t.Fatalf("expected load_error kit preserved in sorted live kits: %+v", kits.Kits)
+		}
+		var logs FleetLogsResponse
+		if err := json.Unmarshal([]byte(b.call("/api/fleet/srv-1/executions/ex-1/logs", "")), &logs); err != nil {
+			t.Fatal(err)
+		}
+		if len(logs.Logs) != 2 || strings.Contains(logs.Logs[1].Message, "tok-live") || logs.Logs[1].Message != "[redacted]" {
+			t.Fatalf("expected redacted log snapshot, got %+v", logs.Logs)
+		}
+	})
 }

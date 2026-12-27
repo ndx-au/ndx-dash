@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,6 +55,10 @@ type dashboard struct {
 	Timeline                           []string
 	Countdown                          []string
 	UrgentExpiry                       []string `json:"-"`
+	Infrastructure                     MeshInfrastructure
+	Attention                          []AttentionItem
+	FleetCount                         int
+	OpsBaseReady                       bool
 }
 
 // Trust describes the available verification evidence, independently of reachability.
@@ -85,7 +90,7 @@ func (s *server) realTargetLabel() string {
 		return "Cluster (" + s.clusters[0].Name + ")"
 	case s.bundle != "":
 		return "Offline bundle (" + filepath.Base(s.bundle) + ")"
-	case s.targetClient != nil:
+	case s.targetClient != nil || len(s.fleet) > 0:
 		return "Live NDX Sentinel"
 	case s.review != nil:
 		return "Live Hermes approvals"
@@ -95,7 +100,7 @@ func (s *server) realTargetLabel() string {
 }
 
 func (s *server) view(a *session, o ndxip.Observation, v preferences.Settings) dashboard {
-	hasSentinel := s.targetClient != nil
+	hasSentinel := s.targetClient != nil || len(s.fleet) > 0
 	d := dashboard{
 		Review: a.source.Reviewer != nil, FleetSteps: onboarding.Steps("yinyang"), FleetProgress: v.Tutorials["yinyang"],
 		Report: console.Status(o), Topology: o.Value, CSRF: a.csrf,
@@ -104,12 +109,14 @@ func (s *server) view(a *session, o ndxip.Observation, v preferences.Settings) d
 		Steps: onboarding.Steps("mesh"), States: a.states, Progress: v.Tutorials["mesh"],
 		Sentinel:      a.source.Demo != nil || hasSentinel,
 		SentinelSteps: onboarding.Steps("sentinel"), SentinelProgress: v.Tutorials["sentinel"],
+		OpsBaseReady: a.source.Demo != nil,
 	}
 	if a.source.Demo != nil {
 		caps := a.source.Demo.Capabilities().Value
 		d.SentinelEdition = m.EditionLabel(caps.Identity.Product)
 		d.SentinelInstance = caps.Identity.ID
 		d.SentinelSource = "DEMO · Synthetic data"
+		d.FleetCount = 3
 	} else if s.targetClient != nil {
 		product := "server"
 		if s.targetClient.Companion() {
@@ -118,6 +125,12 @@ func (s *server) view(a *session, o ndxip.Observation, v preferences.Settings) d
 		d.SentinelEdition = m.EditionLabel(product)
 		d.SentinelInstance = s.targetClient.Source().InstanceID
 		d.SentinelSource = "LIVE · " + s.targetClient.Source().ProfileID
+		d.FleetCount = len(s.configuredFleet())
+	} else if len(s.fleet) > 0 {
+		d.SentinelEdition = m.EditionLabel(s.fleet[0].Edition)
+		d.SentinelInstance = s.fleet[0].Name
+		d.SentinelSource = "LIVE · " + s.fleet[0].ID
+		d.FleetCount = len(s.fleet)
 	}
 	switch {
 	case d.Demo:
@@ -200,6 +213,62 @@ func (s *server) view(a *session, o ndxip.Observation, v preferences.Settings) d
 		}
 		d.Timeline = a.timeline
 	}
+	d.Infrastructure = s.buildMeshInfrastructure(context.Background(), a, o)
+	for _, w := range d.Warnings {
+		href := "#mesh/overview"
+		if strings.HasPrefix(w, "Revoked") {
+			href = "#mesh/topology"
+		}
+		d.Attention = append(d.Attention, AttentionItem{
+			Pillar:   "Mesh",
+			Severity: "warn",
+			Title:    w,
+			Href:     href,
+		})
+	}
+	for _, u := range d.UrgentExpiry {
+		d.Attention = append(d.Attention, AttentionItem{
+			Pillar:   "Mesh",
+			Severity: "warn",
+			Title:    u,
+			Href:     "#mesh/trust",
+		})
+	}
+	for _, dir := range d.Infrastructure.Directories {
+		if dir.Reachable && !dir.Authorized {
+			d.Attention = append(d.Attention, AttentionItem{
+				Pillar:   "Mesh",
+				Severity: "warn",
+				Title:    fmt.Sprintf("Directory %s rejected access (HTTP %d)", dir.Endpoint, dir.StatusCode),
+				Href:     "#mesh/infrastructure",
+			})
+		} else if !dir.Reachable {
+			d.Attention = append(d.Attention, AttentionItem{
+				Pillar:   "Mesh",
+				Severity: "error",
+				Title:    fmt.Sprintf("Directory %s unreachable", dir.Endpoint),
+				Href:     "#mesh/infrastructure",
+			})
+		}
+	}
+	for _, rel := range d.Infrastructure.Relays {
+		if rel.Draining {
+			d.Attention = append(d.Attention, AttentionItem{
+				Pillar:   "Mesh",
+				Severity: "warn",
+				Title:    fmt.Sprintf("Relay %s is draining (%d active sessions)", rel.Endpoint, rel.ActiveSessions),
+				Href:     "#mesh/infrastructure",
+			})
+		}
+	}
+	if d.Demo {
+		d.Attention = append(d.Attention, AttentionItem{
+			Pillar:   "Fleet",
+			Severity: "warn",
+			Title:    "Finance Automation has 1 kit load error (broken-export)",
+			Href:     "#fleet",
+		})
+	}
 	return d
 }
 
@@ -227,6 +296,7 @@ func (a *session) action(action string) error {
 		p.Reset()
 		a.reviewed = nil
 		a.last = m.ApprovalDecision{}
+		a.flaggedKits = nil
 		a.feedback = "Sample data reset (clock +0s, quorum Verified, laptop → crm Allowed, RelayGrant 1m0s). You are still in Demo Mode."
 	case "advance":
 		p.Advance(30 * time.Second)
@@ -265,6 +335,24 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		s.approvals(w, r, a)
+		return
+	}
+	if r.URL.Path == "/api/opsbase" || r.URL.Path == "/api/opsbase/flag" {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		s.handleOpsBase(w, r, a)
+		return
+	}
+	if r.Method == "GET" && (r.URL.Path == "/api/fleet" || strings.HasPrefix(r.URL.Path, "/api/fleet/")) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		s.handleFleet(w, r, a)
+		return
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/mesh/infrastructure" {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		s.handleMeshInfrastructure(w, r, a)
 		return
 	}
 	var in request
