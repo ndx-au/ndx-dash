@@ -190,7 +190,11 @@
   2. Multi-source TUI runs Mesh + Fleet + Reviews simultaneously with zero listening sockets and passes PTY checks (80x24, wide, `NO_COLOR=1`).
 - **Known-bad controls** —
   1. Reinstating a 440px cap on desktop fails `tests/desktop-web.cjs`; returning HTTP 403 from a directory never displays healthy authorization; unanimous leader reports never fabricate verified quorum; missing license never hides executions.
-- **Workslice mappings** — Roadmap-level until `P10` phase entry.
+- **Workslice mappings** —
+  - `P10-S01` -> [#35](https://github.com/ndx-au/ndx-dash/issues/35) (Responsive 4-pillar Web shell (`Mesh`, `Fleet`, `Ops-Base`, `Reviews`) and `ndx-ip` P13 views; deps: `P09`)
+  - `P10-S02` -> [#36](https://github.com/ndx-au/ndx-dash/issues/36) (Multi-instance Sentinel Fleet Web API & views wired to real `control`/`catalog`/`mesh` adapters; deps: `P10-S01`)
+  - `P10-S03` -> [#37](https://github.com/ndx-au/ndx-dash/issues/37) (Multi-source 4-pillar Bubble Tea TUI and keyboard investigation commands; deps: `P09`)
+  - `P10-S04` -> [#38](https://github.com/ndx-au/ndx-dash/issues/38) (Independent P10 verification gate, mobile + desktop Playwright suites, and TUI PTY qualification; deps: `P10-S01`, `P10-S02`, `P10-S03`)
 
 ### P11 — Sentinel-Native Trusted Reviews (`P23` Convergence)
 

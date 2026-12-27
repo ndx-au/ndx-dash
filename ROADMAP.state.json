@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndx-dash",
-  "reconciled_at": "2026-12-27T08:33:27Z",
+  "reconciled_at": "2026-12-27T08:52:30Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "c3c71f22d43bc9a973c5b770ffe28aadcf008b12cdee6dff6cd2833f99f5b5ef",
+  "roadmap_sha256": "047d6cacb3cdbef3b75fd0c77b972d42bca7b44161062f49ed6c5f7af282cdc1",
   "phases": {
     "P00": {
       "milestone": "M0",
@@ -528,7 +528,7 @@
     },
     "P09": {
       "milestone": "M6",
-      "status": "in_progress",
+      "status": "complete",
       "required_slices": [
         "P09-S01",
         "P09-S02",
@@ -542,9 +542,9 @@
           "issue_url": "https://github.com/ndx-au/ndx-dash/issues/31",
           "title": "[P09-S01] Upgrade ndx-ip to post-P13, add producer contract fixture packs, and expand ndxip diagnostics/relay/metrics",
           "dependencies": [],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T08:31:51Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T08:48:34Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/31"
           ]
@@ -555,9 +555,9 @@
           "issue_url": "https://github.com/ndx-au/ndx-dash/issues/32",
           "title": "[P09-S02] Evolve core model, explained capabilities, multi-target profiles, and bounded collection manager",
           "dependencies": [],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T08:31:53Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T08:48:37Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/32"
           ]
@@ -571,9 +571,9 @@
             "P09-S01",
             "P09-S02"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T08:31:54Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T08:48:39Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/33"
           ]
@@ -588,9 +588,9 @@
             "P09-S02",
             "P09-S03"
           ],
-          "state": "OPEN",
-          "state_reason": "",
-          "updated_at": "2026-12-27T08:31:55Z",
+          "state": "CLOSED",
+          "state_reason": "completed",
+          "updated_at": "2026-12-27T08:52:28Z",
           "evidence_links": [
             "https://github.com/ndx-au/ndx-dash/issues/34"
           ]
@@ -600,9 +600,77 @@
     },
     "P10": {
       "milestone": "M6",
-      "status": "unplanned",
-      "required_slices": [],
-      "slices": [],
+      "status": "in_progress",
+      "required_slices": [
+        "P10-S01",
+        "P10-S02",
+        "P10-S03",
+        "P10-S04"
+      ],
+      "slices": [
+        {
+          "id": "P10-S01",
+          "issue_number": 35,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/35",
+          "title": "[P10-S01] Responsive 4-pillar Web shell (Mesh, Fleet, Ops-Base, Reviews) and NDX-IP P13 views",
+          "dependencies": [
+            "P09"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T08:48:31Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/35"
+          ]
+        },
+        {
+          "id": "P10-S02",
+          "issue_number": 36,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/36",
+          "title": "[P10-S02] Multi-instance Sentinel Fleet Web API & views wired to real control/catalog/mesh adapters",
+          "dependencies": [
+            "P10-S01"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T08:48:33Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/36"
+          ]
+        },
+        {
+          "id": "P10-S03",
+          "issue_number": 37,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/37",
+          "title": "[P10-S03] Multi-source 4-pillar Bubble Tea TUI and keyboard investigation commands",
+          "dependencies": [
+            "P09"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T08:48:35Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/37"
+          ]
+        },
+        {
+          "id": "P10-S04",
+          "issue_number": 38,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/38",
+          "title": "[P10-S04] Independent P10 verification gate, mobile + desktop Playwright suites, and TUI PTY qualification",
+          "dependencies": [
+            "P10-S01",
+            "P10-S02",
+            "P10-S03"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T08:48:37Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/38"
+          ]
+        }
+      ],
       "anomalies": []
     },
     "P11": {
