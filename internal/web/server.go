@@ -28,7 +28,10 @@ import (
 	"github.com/ndx-au/ndx-dash/internal/privatefile"
 	"github.com/ndx-au/ndx-dash/internal/profiles"
 	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
+	"github.com/ndx-au/ndx-dash/internal/providers/opsbase"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel"
+	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/operator"
+	"github.com/ndx-au/ndx-dash/internal/pulse"
 	"github.com/ndx-au/ndx-ip/core/identity"
 	w "github.com/ndx-au/ndx-ip/core/wire"
 	"github.com/ndx-au/ndx-ip/enrollment"
@@ -62,12 +65,15 @@ type Options struct {
 	Bundle       string
 	Pin          string
 	Token        string
-	TargetClient *sentinel.Client
-	FleetTargets []FleetTarget
-	RelayClients []*ndxip.RelayClient
-	ReviewClient *hermes.Client
-	Live         *ndxip.Collector
-	Clusters     []app.Cluster
+	TargetClient   *sentinel.Client
+	FleetTargets   []FleetTarget
+	RelayClients   []*ndxip.RelayClient
+	ReviewClient   *hermes.Client
+	LegacyHermes   *hermes.LegacyAdapter
+	OperatorClient *operator.Client
+	OpsBase        *OpsBaseBackend
+	Live           *ndxip.Collector
+	Clusters       []app.Cluster
 }
 
 // NewHandler builds the NDX Dash Web BFF handler for direct HTTP invocation.
@@ -77,17 +83,20 @@ func NewHandler(opt Options) (http.Handler, error) {
 	}
 	s := &server{
 		config: config{
-			review:       opt.ReviewClient,
-			targetClient: opt.TargetClient,
-			fleet:        opt.FleetTargets,
-			relays:       opt.RelayClients,
-			live:         opt.Live,
-			clusters:     opt.Clusters,
-			token:        opt.Token,
-			bundle:       opt.Bundle,
-			pin:          opt.Pin,
-			prefs:        opt.PrefsDir,
-			demo:         opt.Demo,
+			review:         opt.ReviewClient,
+			legacyHermes:   opt.LegacyHermes,
+			operatorClient: opt.OperatorClient,
+			opsBase:        opt.OpsBase,
+			targetClient:   opt.TargetClient,
+			fleet:          opt.FleetTargets,
+			relays:         opt.RelayClients,
+			live:           opt.Live,
+			clusters:       opt.Clusters,
+			token:          opt.Token,
+			bundle:         opt.Bundle,
+			pin:            opt.Pin,
+			prefs:          opt.PrefsDir,
+			demo:           opt.Demo,
 		},
 		host:     opt.Host,
 		store:    preferences.Store{Path: opt.PrefsDir, Principal: "local"},
@@ -106,6 +115,9 @@ const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src
 
 type config struct {
 	review                                                                         *hermes.Client
+	legacyHermes                                                                   *hermes.LegacyAdapter
+	operatorClient                                                                 *operator.Client
+	opsBase                                                                        *OpsBaseBackend
 	targetClient                                                                   *sentinel.Client
 	fleet                                                                          []FleetTarget
 	relays                                                                         []*ndxip.RelayClient
@@ -113,6 +125,7 @@ type config struct {
 	clusters                                                                       []app.Cluster
 	listen, socket, cert, key, token, publicHost, bundle, pin, prefs, eventLog     string
 	streams, caFile, clientCert, clientKey, viewerID, pinStoreDir, liveProfileName string
+	operatorSocket, opsBaseRepo, pulseDataDir, nominationsDir                      string
 	demo                                                                           bool
 }
 
@@ -140,8 +153,53 @@ func Run(args []string) error {
 	f.StringVar(&c.liveProfileName, "profile-id", "live", "profile identifier for live --streams")
 	f.StringVar(&c.prefs, "prefs", "", "private preferences directory")
 	f.StringVar(&c.eventLog, "event-log", "", "optional absolute private JSONL event history path")
+	f.StringVar(&c.operatorSocket, "operator-socket", "", "optional private Sentinel Companion P23 operator.sock path")
+	f.StringVar(&c.opsBaseRepo, "opsbase-repo", "", "optional local Corporate Ops-Base Git repository path")
+	f.StringVar(&c.pulseDataDir, "pulse-data-dir", "", "optional private Pulse Receiver data directory")
+	f.StringVar(&c.nominationsDir, "nominations-dir", "", "optional private directory for local migration nomination drafts")
 	if err := f.Parse(args); err != nil {
 		return err
+	}
+	if !c.demo {
+		if c.operatorSocket != "" {
+			oc, err := operator.New(operator.Config{Socket: c.operatorSocket, TargetID: "local-companion", Channel: "operator_ui"})
+			if err != nil {
+				return err
+			}
+			c.operatorClient = oc
+		}
+		if c.opsBaseRepo != "" || c.pulseDataDir != "" || c.nominationsDir != "" {
+			var nomStore *opsbase.NominationStore
+			if c.nominationsDir != "" {
+				nomStore = opsbase.NewNominationStore(c.nominationsDir)
+			}
+			var pStore *pulse.Store
+			if c.pulseDataDir != "" {
+				var err error
+				pStore, err = pulse.OpenStore(pulse.StoreConfig{DataDir: c.pulseDataDir})
+				if err != nil {
+					return err
+				}
+			}
+			c.opsBase = &OpsBaseBackend{
+				Store:   nomStore,
+				RepoDir: c.opsBaseRepo,
+				GetPulses: func(context.Context) ([]m.KitPulse, error) {
+					if pStore == nil {
+						return nil, nil
+					}
+					rows, err := pStore.ListActive(time.Now().UTC())
+					if err != nil {
+						return nil, err
+					}
+					out := make([]m.KitPulse, 0, len(rows))
+					for _, row := range rows {
+						out = append(out, pulse.ToModelPulse(row.Observation))
+					}
+					return out, nil
+				},
+			}
+		}
 	}
 	if f.NArg() != 0 {
 		return errors.New("unexpected positional arguments")

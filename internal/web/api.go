@@ -8,10 +8,12 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ndx-au/ndx-dash/internal/app"
+	"github.com/ndx-au/ndx-dash/internal/auth"
 	"github.com/ndx-au/ndx-dash/internal/console"
 	"github.com/ndx-au/ndx-dash/internal/hints"
 	m "github.com/ndx-au/ndx-dash/internal/model"
@@ -331,15 +333,37 @@ func (a *session) action(action string) error {
 }
 
 func (s *server) handle(w http.ResponseWriter, r *http.Request, a *session) {
+	if r.URL.Path == "/api/reviews/proposals" || strings.HasPrefix(r.URL.Path, "/api/reviews/proposals/") {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		s.handleOperatorReviews(w, r, a, s.operatorClient, s.legacyHermes)
+		return
+	}
 	if r.URL.Path == "/api/approvals" || strings.HasPrefix(r.URL.Path, "/api/approvals/") {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		s.approvals(w, r, a)
 		return
 	}
-	if r.URL.Path == "/api/opsbase" || r.URL.Path == "/api/opsbase/flag" {
+	if r.URL.Path == "/api/opsbase" || r.URL.Path == "/api/opsbase/flag" || r.URL.Path == "/api/opsbase/preflight" || r.URL.Path == "/api/opsbase/publish" {
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		if a.source.Demo == nil && s.opsBase != nil {
+			if gen := r.Header.Get("X-Generation"); gen != "" && gen != strconv.FormatUint(a.target.Generation, 10) {
+				http.Error(w, "Target changed", 409)
+				return
+			}
+			if r.Method == http.MethodPost && !auth.Equal(a.csrf, r.Header.Get("X-CSRF-Token")) {
+				http.Error(w, "Forbidden", 403)
+				return
+			}
+			s.opsBase.HandleOpsBaseAPI(w, r)
+			return
+		}
+		if r.URL.Path == "/api/opsbase/publish" && a.source.Demo != nil {
+			http.Error(w, "Cannot publish Git nominations in Demo Mode", 403)
+			return
+		}
 		s.handleOpsBase(w, r, a)
 		return
 	}

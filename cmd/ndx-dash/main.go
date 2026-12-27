@@ -38,6 +38,8 @@ func main() {
 				os.Exit(1)
 			}
 			return
+		case "pulse":
+			os.Exit(runPulse(os.Args[2:], os.Stdout, os.Stderr))
 		case "status", "peers", "why", "events", "tui":
 			if err := run(context.Background(), os.Args[1:], os.Stdout); err != nil {
 				fmt.Fprintln(os.Stderr, err)

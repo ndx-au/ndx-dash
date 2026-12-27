@@ -13,6 +13,8 @@ import (
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/catalog"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/control"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/mesh"
+	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/operator"
+	"github.com/ndx-au/ndx-dash/internal/pulse"
 )
 
 func loadFixture(t *testing.T, parts ...string) []byte {
@@ -121,6 +123,11 @@ func TestProducerFixturePacksDecodeCleanly(t *testing.T) {
 			t.Fatalf("DecodeProposalList: %+v err=%v", props, err)
 		}
 
+		opList, err := operator.DecodeOperatorProposalList(loadFixture(t, "sentinel", "7dfb59f", "operator-proposals.json"))
+		if err != nil || len(opList.Proposals) == 0 || opList.Proposals[0].ProposalID == "" {
+			t.Fatalf("DecodeOperatorProposalList: %+v err=%v", opList, err)
+		}
+
 		// Known-bad error envelope must decode as typed *control.APIError.
 		_, err = control.DecodeIdentity(loadFixture(t, "sentinel", "7dfb59f", "error-envelope.json"))
 		var apiErr *control.APIError
@@ -144,19 +151,23 @@ func TestProducerFixturePacksDecodeCleanly(t *testing.T) {
 	})
 
 	t.Run("pulse/v1", func(t *testing.T) {
+		obsRaw := loadFixture(t, "pulse", "v1", "kit-observation.json")
 		var obs map[string]any
-		if err := json.Unmarshal(loadFixture(t, "pulse", "v1", "kit-observation.json"), &obs); err != nil {
+		if err := json.Unmarshal(obsRaw, &obs); err != nil {
 			t.Fatalf("kit-observation.json: %v", err)
 		}
 		if obs["schema"] != "ndx.kit-pulse.v1" {
 			t.Fatalf("unexpected pulse schema: %v", obs["schema"])
 		}
-		var cand map[string]any
-		if err := json.Unmarshal(loadFixture(t, "pulse", "v1", "migration-candidate.json"), &cand); err != nil {
-			t.Fatalf("migration-candidate.json: %v", err)
+		if _, err := pulse.DecodeObservation(obsRaw); err != nil {
+			if _, berr := pulse.DecodeBatchObservation(obsRaw); berr != nil {
+				t.Fatalf("pulse decoder failed on kit-observation.json: single=%v batch=%v", err, berr)
+			}
 		}
-		if cand["schema"] != "ndx.migration-candidate.v1" {
-			t.Fatalf("unexpected candidate schema: %v", cand["schema"])
+		candRaw := loadFixture(t, "pulse", "v1", "migration-candidate.json")
+		cand, err := pulse.DecodeMigrationCandidate(candRaw)
+		if err != nil || cand.Schema != "ndx.migration-candidate.v1" {
+			t.Fatalf("DecodeMigrationCandidate: %+v err=%v", cand, err)
 		}
 	})
 }
@@ -192,6 +203,13 @@ func TestContractDriftKnownBadControls(t *testing.T) {
 		obsolete := []byte(`{"durable_ledger":true,"dynamic_triggers":false,"Operations":["run"],"Features":["run"],"Identity":{"ID":"cmp-1","Product":"companion"}}`)
 		if _, err := control.DecodeCapabilities(obsolete); err == nil {
 			t.Fatalf("expected obsolete Features[] capabilities shape to be rejected")
+		}
+	})
+
+	t.Run("pulse_forbidden_secret_and_unknown_field_rejected", func(t *testing.T) {
+		badSecret := []byte(`{"schema":"ndx.kit-pulse.v1","publisher_id":"pub-1","kit_id":"kit-1","sequence":1,"observed_at":"2026-12-27T08:00:00Z","window_days":30,"kit":{"name":"agent.x","revision":"sha256:abc","namespace":"agent","development_state":"active"},"quality":{"validation":"pass","tests":"pass","test_count":1,"tested_revision":"sha256:abc"},"dependencies":{"origin_count":0,"secret_ref_count":0,"store_count":0},"demand":{"scheduled_execution":false,"shared_execution":false},"publication":{"state":"local_commit"},"source_code":"return function(ctx) end"}`)
+		if _, err := pulse.DecodeObservation(badSecret); err == nil {
+			t.Fatalf("expected unknown/source_code field in pulse observation to be rejected")
 		}
 	})
 }
