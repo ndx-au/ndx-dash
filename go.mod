@@ -6,7 +6,7 @@ require (
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/charmbracelet/x/ansi v0.10.1
-	github.com/ndx-au/ndx-ip v0.0.0-20261224045721-c58f4fa0eac3
+	github.com/ndx-au/ndx-ip v0.0.0-20261226144321-842faee5bfa3
 	golang.org/x/sys v0.50.0
 )
 
@@ -30,5 +30,5 @@ require (
 	go.etcd.io/bbolt v1.5.1 // indirect
 	go.etcd.io/raft/v3 v3.7.0 // indirect
 	golang.org/x/text v0.3.8 // indirect
-	google.golang.org/protobuf v1.36.11 // indirect
+	google.golang.org/protobuf v1.36.12 // indirect
 )
