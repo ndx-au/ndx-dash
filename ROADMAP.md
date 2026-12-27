@@ -205,7 +205,10 @@
   2. Client bearer credentials and remote BFF requests are rejected from operator review; `unknown_outcome` stays visible until reconciled.
 - **Known-bad controls** —
   1. Mismatched `intent_digest` or `action`, replayed `challenge_id`, client `Authorization` header on operator socket, and remote access attempt to local Companion review all fail closed.
-- **Workslice mappings** — Roadmap-level until `P11` phase entry.
+- **Workslice mappings** —
+  - `P11-S01` -> [#39](https://github.com/ndx-au/ndx-dash/issues/39) (Sentinel Companion P23 native operator socket client `/v2/operator/proposals*`; deps: `P10`)
+  - `P11-S02` -> [#40](https://github.com/ndx-au/ndx-dash/issues/40) (Wire Sentinel-native P23 Reviews in Web & TUI, `unknown_outcome` recovery, and quarantine legacy Hermes; deps: `P11-S01`)
+  - `P11-S03` -> [#41](https://github.com/ndx-au/ndx-dash/issues/41) (Independent P11 verification gate and live P23 Companion approval qualification; deps: `P11-S01`, `P11-S02`)
 
 ### P12 — Stage-1 Companion Pulse & Git Corporate Ops-Base Graduation
 
@@ -216,7 +219,11 @@
   2. **Flag for Server Migration** creates local drafts vs published Git `.ops-base/nominations/MC-*.json`, closes the loop to `ndx-dash pulse inbox`, runs read-only destination + `ndx-ip` preflight, and requires actual Server deployment evidence for Stage 3 (`Graduated`).
 - **Known-bad controls** —
   1. Unregistered publisher, replayed monotonic sequence, forbidden fields (source/secrets/logs/SQLite paths), changed kit revision with stale test evidence, and missing network grant failing preflight without mutating policy all fail closed.
-- **Workslice mappings** — Roadmap-level until `P12` phase entry.
+- **Workslice mappings** —
+  - `P12-S01` -> [#42](https://github.com/ndx-au/ndx-dash/issues/42) (Pulse schema `ndx.kit-pulse.v1`, bounded atomic JSON store, isolated Pulse Receiver, and headless publish/inbox CLI; deps: `P10`)
+  - `P12-S02` -> [#43](https://github.com/ndx-au/ndx-dash/issues/43) (Corporate Ops-Base Git reader, `MigrationCandidate` nominations, readiness rubric, and destination + `ndx-ip` preflight; deps: `P10`)
+  - `P12-S03` -> [#44](https://github.com/ndx-au/ndx-dash/issues/44) (Wire live Ops-Base & Pulse workflows into Web, TUI, and CLI; deps: `P12-S01`, `P12-S02`)
+  - `P12-S04` -> [#45](https://github.com/ndx-au/ndx-dash/issues/45) (Independent P12 verification gate and end-to-end Yin-Yang graduation controls; deps: `P12-S01`, `P12-S02`, `P12-S03`)
 
 ### P13 — Anti-Drift Yin-Yang Showcase, Live Qualification & Replacement Acceptance
 
