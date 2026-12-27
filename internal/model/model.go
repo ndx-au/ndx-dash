@@ -164,6 +164,7 @@ func EditionLabel(product string) string {
 		return "NDX Sentinel (" + product + ")"
 	}
 }
+
 type SentinelIdentity struct{ ID, Product string }
 type SentinelCapabilities struct {
 	DurableLedger   bool `json:"durable_ledger"`

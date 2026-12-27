@@ -179,13 +179,13 @@ func TestBrowserAndAPIParity(t *testing.T) {
 		}
 		signedHitsA.Add(1)
 		routes := map[string]string{
-			"/v2/identity":              `{"id":"srv-a","product":"server"}`,
-			"/v2/capabilities":          `{"product":"server","instance_id":"srv-a","operations":["logs","kits"],"durable_ledger":true,"dynamic_triggers":true}`,
-			"/v2/kits":                  `{"kits":[{"name":"Customer Sync","revision":"crm-sync@4","triggers":["manual","webhook"],"stores":["customers"],"secret_ref":"sn.secret.ref:crm-prod","origins":["https://crm.example.invalid"]}]}`,
-			"/v2/flows":                 `[{"kit":"Customer Sync","name":"sync"}]`,
-			"/v2/executions":            `{"executions":[{"id":"run-42","flow":"sync","durable":true,"status":"running"}]}`,
+			"/v2/identity":               `{"id":"srv-a","product":"server"}`,
+			"/v2/capabilities":           `{"product":"server","instance_id":"srv-a","operations":["logs","kits"],"durable_ledger":true,"dynamic_triggers":true}`,
+			"/v2/kits":                   `{"kits":[{"name":"Customer Sync","revision":"crm-sync@4","triggers":["manual","webhook"],"stores":["customers"],"secret_ref":"sn.secret.ref:crm-prod","origins":["https://crm.example.invalid"]}]}`,
+			"/v2/flows":                  `[{"kit":"Customer Sync","name":"sync"}]`,
+			"/v2/executions":             `{"executions":[{"id":"run-42","flow":"sync","durable":true,"status":"running"}]}`,
 			"/v2/executions/run-42/logs": "data: {\"execution_id\":\"run-42\",\"message\":\"Synced 12 records\"}\ndata: {\"execution_id\":\"run-42\",\"message\":\"Authorization: Bearer supersecret\"}\n",
-			"/v2/license":               `{"product":"server","edition":"Standard","tier":"Pro","status":"active","lease":"private-lease-secret"}`,
+			"/v2/license":                `{"product":"server","edition":"Standard","tier":"Pro","status":"active","lease":"private-lease-secret"}`,
 		}
 		body, ok := routes[r.URL.Path]
 		if !ok {

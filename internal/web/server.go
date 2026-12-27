@@ -59,12 +59,12 @@ func EmbeddedAssets() embed.FS { return assets }
 
 // Options configures an embedded NDX Dash HTTP handler without binding a socket.
 type Options struct {
-	Host         string
-	PrefsDir     string
-	Demo         bool
-	Bundle       string
-	Pin          string
-	Token        string
+	Host           string
+	PrefsDir       string
+	Demo           bool
+	Bundle         string
+	Pin            string
+	Token          string
 	TargetClient   *sentinel.Client
 	FleetTargets   []FleetTarget
 	RelayClients   []*ndxip.RelayClient

@@ -11,6 +11,7 @@ import (
 
 	"github.com/ndx-au/ndx-dash/internal/auth"
 	m "github.com/ndx-au/ndx-dash/internal/model"
+	"github.com/ndx-au/ndx-dash/internal/providers/demo"
 	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/catalog"
@@ -154,90 +155,35 @@ func (s *server) buildMeshInfrastructure(ctx context.Context, a *session, o ndxi
 		LeaderNote:           leaderReportNote,
 	}
 	if a.source.Demo != nil {
-		now := o.ObservedAt
-		if now.IsZero() {
-			now = time.Now().UTC()
+		sc := demo.NewShowcase(a.target.Generation, nil)
+		meshObs, err := sc.Mesh()
+		if err != nil {
+			return infra
 		}
-		certExp := now.Add(45 * 24 * time.Hour).Unix()
+		st := meshObs.Value.Collector
 		staleVal := "0 (Fresh)"
 		staleStatus := "ok"
 		if o.Freshness == m.Stale {
 			staleVal = "1 (Stale)"
 			staleStatus = "warn"
 		}
-		infra.Directories = []ndxip.DirectoryReport{
-			{
-				Endpoint:         "dir-1.demo.example:8443",
-				Reachable:        true,
-				Authorized:       true,
-				StatusCode:       http.StatusOK,
-				Latency:          4 * time.Millisecond,
-				ObservedAt:       now,
-				Mode:             2,
-				Generation:       o.Value.Generation,
-				RaftID:           1,
-				RaftLeader:       1,
-				AdminCount:       2,
-				ViewerCount:      4,
-				CertNotAfterUnix: certExp,
-			},
-			{
-				Endpoint:   "dir-2.demo.example:8443",
-				Reachable:  true,
-				Authorized: false,
-				StatusCode: http.StatusForbidden,
-				Latency:    6 * time.Millisecond,
-				ObservedAt: now,
-				Error:      "directory authorization rejected (HTTP 403)",
-			},
-		}
-		infra.Relays = []ndxip.RelayReport{
-			{
-				Endpoint:          "relay-1.demo.example:9443",
-				PathUsed:          "/diagnostics",
-				Reachable:         true,
-				Authorized:        true,
-				StatusCode:        http.StatusOK,
-				Latency:           3 * time.Millisecond,
-				ObservedAt:        now,
-				ActiveSessions:    14,
-				ActiveConnections: 28,
-				TrustRevision:     7,
-				Draining:          false,
-				CertNotAfterUnix:  certExp,
-				LastReloadUnix:    now.Add(-12 * time.Minute).Unix(),
-			},
-			{
-				Endpoint:          "relay-2.demo.example:9443",
-				PathUsed:          "/diagnostics",
-				Reachable:         true,
-				Authorized:        true,
-				StatusCode:        http.StatusOK,
-				Latency:           5 * time.Millisecond,
-				ObservedAt:        now,
-				ActiveSessions:    2,
-				ActiveConnections: 3,
-				TrustRevision:     6,
-				Draining:          true,
-				CertNotAfterUnix:  certExp,
-				LastReloadUnix:    now.Add(-28 * time.Minute).Unix(),
-			},
-		}
+		infra.Directories = st.Directories
+		infra.Relays = meshObs.Value.Relays
 		infra.NodeMetrics = []NodeMetricRow{
 			{Name: "ndx_netd_peers", Label: "Active peers", Value: strconv.Itoa(len(o.Value.Peers)), Status: "ok"},
 			{Name: "ndx_netd_relay_connected", Label: "Relay connected", Value: "1", Status: "ok"},
 			{Name: "ndx_netd_stale", Label: "Snapshot staleness", Value: staleVal, Status: staleStatus},
 			{Name: "ndx_netd_handshake_failures_total", Label: "Handshake failures", Value: "0", Status: "ok"},
 		}
-		infra.SecurityProfile = ndxip.SecurityProfilePQStrict
-		infra.PeerRuntimeReadiness = ndxip.PeerReadinessUnknown
-		infra.PeerReadinessLabel = peerReadinessLabel(ndxip.PeerReadinessUnknown)
-		infra.CheckpointID = "demo-chkpt-0001a4f9"
-		infra.CheckpointFloor = o.Value.Generation
-		infra.ViewSequence = 4
-		infra.ObservationRevision = 1
-		infra.ActiveStream = "dir-1.demo.example:8443"
-		infra.Failovers = 0
+		infra.SecurityProfile = st.SecurityProfile
+		infra.PeerRuntimeReadiness = st.PeerRuntimeReadiness
+		infra.PeerReadinessLabel = peerReadinessLabel(st.PeerRuntimeReadiness)
+		infra.CheckpointID = st.CheckpointID
+		infra.CheckpointFloor = st.CheckpointFloor
+		infra.ViewSequence = st.ViewSequence
+		infra.ObservationRevision = st.ObservationRevision
+		infra.ActiveStream = st.ActiveStream
+		infra.Failovers = st.Failovers
 		return infra
 	}
 	if a.source.Live != nil {

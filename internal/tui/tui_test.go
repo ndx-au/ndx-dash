@@ -589,11 +589,13 @@ type mockSentinelReader struct {
 	logs    []string
 }
 
-func (r mockSentinelReader) Capabilities() model.Observation[model.SentinelCapabilities] { return r.caps }
-func (r mockSentinelReader) Kit() model.Observation[model.KitSummary]                   { return r.kit }
-func (r mockSentinelReader) Flow() model.Observation[model.FlowSummary]                 { return r.flow }
-func (r mockSentinelReader) Execution() model.Observation[model.ExecutionSummary]       { return r.exec }
-func (r mockSentinelReader) License() model.Observation[model.LicenseStatus]            { return r.license }
+func (r mockSentinelReader) Capabilities() model.Observation[model.SentinelCapabilities] {
+	return r.caps
+}
+func (r mockSentinelReader) Kit() model.Observation[model.KitSummary]             { return r.kit }
+func (r mockSentinelReader) Flow() model.Observation[model.FlowSummary]           { return r.flow }
+func (r mockSentinelReader) Execution() model.Observation[model.ExecutionSummary] { return r.exec }
+func (r mockSentinelReader) License() model.Observation[model.LicenseStatus]      { return r.license }
 func (r mockSentinelReader) Logs(ctx context.Context) <-chan model.Observation[model.LogEntry] {
 	ch := make(chan model.Observation[model.LogEntry], len(r.logs))
 	for _, msg := range r.logs {
@@ -671,9 +673,9 @@ func TestSentinelMissingLicenseControl(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"kits": []map[string]any{{
 					"Name": "Customer Sync", "Revision": "local@1",
-					"Origins": []string{"https://crm.example.invalid"},
+					"Origins":    []string{"https://crm.example.invalid"},
 					"secret_ref": "sn.secret.ref:local-crm",
-					"Triggers": []string{"manual"}, "Stores": []string{"cache"},
+					"Triggers":   []string{"manual"}, "Stores": []string{"cache"},
 					"Flows": []map[string]any{{"Kit": "Customer Sync", "Name": "sync"}},
 				}},
 			})
@@ -744,9 +746,9 @@ func TestMultiSourceSimultaneousSession(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"kits": []map[string]any{{
 					"Name": "Customer Sync", "Revision": "sync@5",
-					"Origins": []string{"https://api.example.invalid"},
+					"Origins":    []string{"https://api.example.invalid"},
 					"secret_ref": "sn.secret.ref:multi",
-					"Triggers": []string{"manual"}, "Stores": []string{"crm"},
+					"Triggers":   []string{"manual"}, "Stores": []string{"crm"},
 					"Flows": []map[string]any{{"Kit": "Customer Sync", "Name": "push"}},
 				}},
 			})

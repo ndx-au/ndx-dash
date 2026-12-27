@@ -121,13 +121,13 @@ async function run(base) {
     const infraText = await at('#mesh-infrastructure').textContent()
     for (const want of [
       'Leader reports are per-directory local claims and do not prove verified quorum.',
-      'dir-1.demo.example:8443',
+      'syd-dir-01.acme.example:9443',
       '200 Authorized',
-      'dir-2.demo.example:8443',
+      'mel-dir-01.acme.example:9443',
       '403 Rejected',
-      'relay-1.demo.example:9443',
+      'syd-relay-01.acme.example:9444',
       'Serving',
-      'relay-2.demo.example:9443',
+      'syd-relay-02.acme.example:9444',
       'Draining',
       'ndx_netd_peers',
     ]) {
@@ -138,7 +138,7 @@ async function run(base) {
     // 2. Mesh Trust: PQ_STRICT policy vs Not reported by node + Checkpoint continuity + Bundle Inspector.
     await go('mesh/trust', '#mesh-trust')
     const trustText = await at('#mesh-trust').textContent()
-    for (const want of ['PQ_STRICT', 'Not reported by node', 'demo-chkpt-0001a4f9', 'crm.example', 'Bundle Inspector']) {
+    for (const want of ['PQ_STRICT', 'Not reported by node', 'ckpt-5000-acme-ops', 'crm.example', 'Bundle Inspector']) {
       assert.ok(trustText.includes(want), `Missing Mesh Trust text: ${want}`)
     }
     await capture('desktop-trust')
@@ -178,15 +178,16 @@ async function run(base) {
     assert.ok((await at('#fleet-detail-body').textContent()).includes('broken-export'))
     // Executions -> Logs snapshot.
     await click('[data-fleet-tab="executions"]')
+    await page.locator('[data-fleet-log-id="exec-fin-104"]').waitFor()
     await click('[data-fleet-log-id="exec-fin-104"]')
     await page.locator('#fleet-log-viewer .log-list li').first().waitFor()
     assert.ok((await at('#fleet-log-viewer').textContent()).includes('Ledger reconciliation complete'))
     // Select Operations (no license) -> verify Executions still visible!
     await click('[data-fleet-select="ops-server"]')
     await click('[data-fleet-tab="summary"]')
-    assert.ok((await at('#fleet-detail-body').textContent()).includes('License is optional'))
+    await page.waitForFunction(() => document.querySelector('#fleet-detail-body').textContent.includes('License is optional'))
     await click('[data-fleet-tab="executions"]')
-    assert.ok((await at('#fleet-detail-body').textContent()).includes('run-1'))
+    await page.waitForFunction(() => document.querySelector('#fleet-detail-body').textContent.includes('run-1'))
     await checkDesktopLayout()
     await capture('desktop-fleet')
 

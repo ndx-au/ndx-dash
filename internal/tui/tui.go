@@ -71,31 +71,31 @@ type Options struct {
 }
 
 type Model struct {
-	rows                               []m.ApprovalRequest
-	selected                           int
-	confirm, receipt                   string
-	reviewing                          bool
-	live                               *sentinel.Client
-	sentinelClients                    []*sentinel.Client
-	liveSnapshots                      []sentinelSnapshot
-	hermesClient                       *hermes.Client
-	clusters                           *app.ClusterRegistry
-	activeCluster                      string
-	supervision                        string
-	loading                            bool
-	source                             console.Source
-	options                            Options
-	store                              preferences.Store
-	settings                           preferences.Settings
-	obs                                ndxip.Observation
-	hasMeshSrc                         bool
-	width, height, offset, topic       int
-	pillar, meshSub, fleetSub, rowIdx  int
-	runPage                            int
-	help, editing, filtering, whyOpen  bool
-	inspecting                         bool
-	input, filter, notice              string
-	query                              *m.Query
+	rows                              []m.ApprovalRequest
+	selected                          int
+	confirm, receipt                  string
+	reviewing                         bool
+	live                              *sentinel.Client
+	sentinelClients                   []*sentinel.Client
+	liveSnapshots                     []sentinelSnapshot
+	hermesClient                      *hermes.Client
+	clusters                          *app.ClusterRegistry
+	activeCluster                     string
+	supervision                       string
+	loading                           bool
+	source                            console.Source
+	options                           Options
+	store                             preferences.Store
+	settings                          preferences.Settings
+	obs                               ndxip.Observation
+	hasMeshSrc                        bool
+	width, height, offset, topic      int
+	pillar, meshSub, fleetSub, rowIdx int
+	runPage                           int
+	help, editing, filtering, whyOpen bool
+	inspecting                        bool
+	input, filter, notice             string
+	query                             *m.Query
 }
 
 func New(s console.Source, opt Options) (*Model, error) {

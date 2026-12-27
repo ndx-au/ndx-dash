@@ -408,11 +408,12 @@ func TestMobileOverview(t *testing.T) {
 		"Leader reports are per-directory local claims and do not prove verified quorum.",
 		"PQ_STRICT",
 		"Not reported by node",
-		"dir-1.demo.example:8443",
-		"dir-2.demo.example:8443",
+		"syd-dir-01.acme.example:9443",
+		"syd-dir-02.acme.example:9443",
+		"mel-dir-01.acme.example:9443",
 		"403 Rejected",
-		"relay-1.demo.example:9443",
-		"relay-2.demo.example:9443",
+		"syd-relay-01.acme.example:9444",
+		"syd-relay-02.acme.example:9444",
 		"Draining",
 	} {
 		if !strings.Contains(demoHTML, want) {
@@ -431,7 +432,7 @@ func TestMeshInfrastructureAndOpsBaseAPI(t *testing.T) {
 	if err := json.Unmarshal([]byte(b.call("/api/mesh/infrastructure", "")), &infra); err != nil {
 		t.Fatal(err)
 	}
-	if len(infra.Directories) != 2 || !infra.Directories[0].Authorized || infra.Directories[1].Authorized || infra.Directories[1].StatusCode != 403 {
+	if len(infra.Directories) != 3 || !infra.Directories[0].Authorized || !infra.Directories[1].Authorized || infra.Directories[2].Authorized || infra.Directories[2].StatusCode != 403 {
 		t.Fatalf("unexpected demo directories: %+v", infra.Directories)
 	}
 	if len(infra.Relays) != 2 || infra.Relays[0].Draining || !infra.Relays[1].Draining {

@@ -298,8 +298,8 @@ func TestDemoLiveIsolationFailsClosed(t *testing.T) {
 
 	// Demo target rejected in live manager.
 	if err := liveMgr.UpsertTarget(TargetSpec{
-		Target: model.Target{ID: "d1", Kind: model.TargetMesh},
-		Mode:   model.SourceDemo,
+		Target:  model.Target{ID: "d1", Kind: model.TargetMesh},
+		Mode:    model.SourceDemo,
 		Collect: noop,
 	}); !errors.Is(err, ErrSourceModeMismatch) {
 		t.Fatalf("expected ErrSourceModeMismatch for demo target in live manager, got %v", err)
@@ -307,8 +307,8 @@ func TestDemoLiveIsolationFailsClosed(t *testing.T) {
 
 	// Live target rejected in demo manager.
 	if err := demoMgr.UpsertTarget(TargetSpec{
-		Target: model.Target{ID: "l1", Kind: model.TargetMesh},
-		Mode:   model.SourceLive,
+		Target:  model.Target{ID: "l1", Kind: model.TargetMesh},
+		Mode:    model.SourceLive,
 		Collect: noop,
 	}); !errors.Is(err, ErrSourceModeMismatch) {
 		t.Fatalf("expected ErrSourceModeMismatch for live target in demo manager, got %v", err)

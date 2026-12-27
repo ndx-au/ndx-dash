@@ -81,23 +81,23 @@ func TestFleetTypesJSONRoundTrip(t *testing.T) {
 	now := time.Date(2026, 12, 27, 8, 30, 0, 0, time.UTC)
 
 	type bundle struct {
-		Version     ObservationVersion  `json:"version"`
-		Workspace   Workspace           `json:"workspace"`
-		Target      Target              `json:"target"`
-		Connection  Connection          `json:"connection"`
-		Principal   Principal           `json:"principal"`
-		Page        Page[CatalogKit]    `json:"page"`
-		Directory   DirectoryObservation `json:"directory"`
-		Relay       RelayObservation    `json:"relay"`
-		Continuity  TrustContinuity     `json:"continuity"`
-		Metric      MetricGauge         `json:"metric"`
-		Instance    SentinelInstance    `json:"instance"`
-		Flow        CatalogFlow         `json:"flow"`
-		Execution   ExecutionRecord     `json:"execution"`
-		Log         ExecutionLogLine    `json:"log"`
-		Proposal    ProposalItem        `json:"proposal"`
-		OpsBaseKit  OpsBaseKit          `json:"ops_base_kit"`
-		Preflight   GraduationPreflight `json:"preflight"`
+		Version    ObservationVersion   `json:"version"`
+		Workspace  Workspace            `json:"workspace"`
+		Target     Target               `json:"target"`
+		Connection Connection           `json:"connection"`
+		Principal  Principal            `json:"principal"`
+		Page       Page[CatalogKit]     `json:"page"`
+		Directory  DirectoryObservation `json:"directory"`
+		Relay      RelayObservation     `json:"relay"`
+		Continuity TrustContinuity      `json:"continuity"`
+		Metric     MetricGauge          `json:"metric"`
+		Instance   SentinelInstance     `json:"instance"`
+		Flow       CatalogFlow          `json:"flow"`
+		Execution  ExecutionRecord      `json:"execution"`
+		Log        ExecutionLogLine     `json:"log"`
+		Proposal   ProposalItem         `json:"proposal"`
+		OpsBaseKit OpsBaseKit           `json:"ops_base_kit"`
+		Preflight  GraduationPreflight  `json:"preflight"`
 	}
 
 	in := bundle{
@@ -164,12 +164,12 @@ func TestFleetTypesJSONRoundTrip(t *testing.T) {
 			Build: "abc123", Transport: "http", Principal: "op-1", Harness: "dash",
 			Healthy: true, Ready: true, LedgerAvailable: true, MeshIngress: true,
 			Capabilities: map[string]bool{"sentinel.catalog.read": true},
-			Coverage: CoverageComplete, KitCount: 3, FlowCount: 9, PendingProposals: 1,
-			License: &LicenseStatus{Product: "sentinel", Edition: "server", Tier: "pro", Status: "active"},
+			Coverage:     CoverageComplete, KitCount: 3, FlowCount: 9, PendingProposals: 1,
+			License:      &LicenseStatus{Product: "sentinel", Edition: "server", Tier: "pro", Status: "active"},
 			LastObserved: now,
 		},
 		Flow: CatalogFlow{
-			Ref: ResourceRef{TargetID: "sn-1", Kind: "flow", ID: "f1"},
+			Ref:   ResourceRef{TargetID: "sn-1", Kind: "flow", ID: "f1"},
 			KitID: "kit-1", ID: "f1", Name: "sync_all", Version: "1.0",
 			Capability: "crm.write", Consequence: "C2", Timeout: 30 * time.Second, Exported: true,
 		},
@@ -185,7 +185,7 @@ func TestFleetTypesJSONRoundTrip(t *testing.T) {
 			Scope: "author", OperationID: "op-2", Operation: "kit.write", Kit: "crm-helper",
 			Revision: "rev-2", Consequence: "C3", IntentDigest: "sha256:intent",
 			DiffText: "+allow origin", Effects: []ProposalEffect{{Kind: "origin", Value: "https://api.example"}},
-			Files: []ProposalFile{{Path: "kit.yaml", ExpectedETag: "etag-1", Content: "name: crm-helper"}},
+			Files:  []ProposalFile{{Path: "kit.yaml", ExpectedETag: "etag-1", Content: "name: crm-helper"}},
 			Status: "pending", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Hour),
 			Authority: "local-companion", LegacyHermes: false,
 		},
