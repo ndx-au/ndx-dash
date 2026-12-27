@@ -164,6 +164,7 @@ type CandidateDoc struct {
 	ID                    string                  `json:"id"`
 	Kit                   string                  `json:"kit"`
 	KitID                 string                  `json:"kit_id,omitempty"`
+	KitName               string                  `json:"kit_name,omitempty"`
 	KitRevision           string                  `json:"kit_revision"`
 	Stage                 string                  `json:"stage"`
 	SourcePublisher       string                  `json:"source_publisher"`
@@ -719,6 +720,11 @@ func (c CandidateDoc) Validate() error {
 			return err
 		}
 	}
+	if c.KitName != "" {
+		if err := validateSafeName("kit_name", c.KitName); err != nil {
+			return err
+		}
+	}
 	if err := validateSafeRevision("kit_revision", c.KitRevision); err != nil {
 		return err
 	}
@@ -867,12 +873,16 @@ func ToModelCandidate(doc CandidateDoc) model.MigrationCandidate {
 	} else {
 		updatedAt = createdAt
 	}
+	kitName := doc.KitName
+	if kitName == "" {
+		kitName = doc.Kit
+	}
 	return model.MigrationCandidate{
 		Schema:                doc.Schema,
 		ID:                    doc.ID,
 		PublisherID:           doc.SourcePublisher,
 		KitID:                 kitID,
-		KitName:               doc.Kit,
+		KitName:               kitName,
 		Revision:              doc.KitRevision,
 		DestinationTarget:     doc.TargetServer,
 		Reason:                doc.Rationale,

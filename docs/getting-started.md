@@ -1,9 +1,9 @@
 <!-- ndx-ste-mode: description -->
 # Getting Started with NDX Dash
 
-NDX Dash (`ndx-dash`) is a single static Go binary for Linux, macOS (`arm64`), OpenBSD 8.0, and FreeBSD.
+NDX Dash (`ndx-dash`) is a single static pure-Go binary (`CGO_ENABLED=0`) for Linux, macOS (`arm64`), OpenBSD 8.0, and FreeBSD.
 
-It gives human operators one console for `ndx-ip`, **NDX Sentinel**, and Hermes human approvals.
+It provides one Four-Pillar operator console (`Mesh`, `Fleet`, `Ops-Base`, `Reviews`) across Desktop Web, Mobile Web, Bubble Tea TUI, and scriptable CLI.
 
 <!-- ndx-ste-mode: procedure -->
 ## Build NDX Dash
@@ -16,7 +16,7 @@ It gives human operators one console for `ndx-ip`, **NDX Sentinel**, and Hermes 
 CGO_ENABLED=0 go build -o ndx-dash ./cmd/ndx-dash
 ```
 
-4. Print the build version to make sure the binary runs:
+4. Verify the binary runs:
 
 ```bash
 ./ndx-dash version
@@ -24,50 +24,102 @@ CGO_ENABLED=0 go build -o ndx-dash ./cmd/ndx-dash
 
 ## Run Demo Mode
 
-Demo Mode runs offline with zero network calls and zero local host probes.
+Demo Mode runs completely offline with zero network calls, zero Unix sockets, and zero local host probes, decoding producer-grounded fixtures through the production wire decoders.
 
-1. Start the Terminal UI in Demo Mode:
+1. Start the Multi-Source Terminal UI in Demo Mode:
 
 ```bash
 ./ndx-dash tui --demo
 ```
 
-2. Or start the local Web console in Demo Mode:
+2. Or start the responsive Web console in Demo Mode:
 
 ```bash
 ./ndx-dash web --demo
 ```
 
-3. Open `http://127.0.0.1:8787` in your browser to explore the mesh, **NDX Sentinel**, and C3 approvals.
+3. Open `http://127.0.0.1:8787` in your browser to explore `Mesh`, `Fleet`, `Ops-Base`, and `Reviews`.
 
 <!-- ndx-ste-mode: description -->
-## Mobile navigation
+## Desktop & Mobile Web Console
 
-Use the web console on the go and the TUI for desktop work. The web layout stays centred on wider screens. The default loopback address is local to the host running Dash.
+The embedded Web console adapts cleanly to both desktop monitors and phones with zero runtime Node.js and zero external CDN assets:
 
-- **Overview** shows snapshot freshness, trust and directory contact separately. Open Mesh health details for evidence. Tap a metric to jump to its records. The approvals tile shows pending requests, “Off” for an unconfigured feed and a dash if the count is unavailable.
-- **Topology** groups peers by site. Select a grant or choose Why to inspect the access decision. Close the detail view to return to the selected record.
-- **Approvals** opens the human review workflow. Reading the count does not mark a request as reviewed.
-- **More** opens DNS & Expiry, Sentinel, Bundle Inspector, Welcome, tutorials and hints.
+- **Desktop (`1280–1920px`)**: Left navigation rail for the four pillars (`Mesh`, `Fleet`, `Ops-Base`, `Reviews`), dense sortable tables, and a persistent contextual right-hand inspector drawer.
+- **Mobile (`320–440px`)**: Compact bottom navigation bar across the four pillars with dedicated detail views that preserve your selected row and scroll position when returning.
+- **Mesh**: Snapshot freshness, trust/quorum vs. reachability, `PQ_STRICT` posture, directory & relay diagnostics, topology graph, `:why` admission verdicts, and offline bundle inspector.
+- **Fleet**: Multi-instance **NDX Sentinel** servers and local Companions, dotted capabilities, kit/flow catalogs, paginated executions, and redacted logs.
+- **Ops-Base**: Stage 1 (Companion pulses), Stage 2 (Git Ops-Base), and Stage 3 (deployed Servers) with independent Demand/Readiness/Risk axes, read-only graduation preflight, and **Flag for Server Migration**.
+- **Reviews**: Pending C3 proposals (multi-file diffs, declared effects, `unknown_outcome` recovery, `>=100` truncation alerts) with single-use approve/deny (`Approval != Dispatch`).
 
-Choose **Demo controls** to simulate a change. Use **Exit demo** to return to a configured target. A process started with `--demo` stays isolated until restarted without that flag.
+## Multi-Source Terminal UI (`ndx-dash tui`)
 
-## Hints Mode
+The Bubble Tea TUI opens zero listening TCP sockets and supports combining Mesh, Fleet, Ops-Base, and Reviews in one session:
 
-Hints Mode helps new operators learn NDX concepts inside the console.
+- **Pillar tabs**: Press `1` (`Mesh`), `2` (`Fleet`), `3` (`Ops-Base`), `4` (`Reviews`), or `Tab` to switch pillars.
+- **Sub-views**: Use `[` / `]` or Left / Right arrows to move between sub-views (for example Mesh `Overview`, `Directories`, `Relays`, `DNS`, or Fleet `Servers`, `Kits`, `Runs`).
+- **Filter & Inspect**: Press `/` to filter rows, `Up` / `Down` to navigate, `Enter` to open the detail inspector, and `Esc` to close.
+- **Command bar (`:`)**: Press `:` (or `w` for `:why`) and run quick navigation commands:
+  - `:mesh` / `:network` / `:peers`, `:directories`, `:relays`, `:dns`
+  - `:servers` / `:fleet`, `:kits`, `:runs` / `:executions`
+  - `:opsbase` / `:candidates`, `:reviews` / `:approvals`, `:why`
+- **Learning controls**: Press `H` to toggle Hints Mode and `?` to open the contextual glossary.
 
-Every hint uses the same three-question structure:
+<!-- ndx-ste-mode: procedure -->
+## Connect `--operator-socket`, Ops-Base, and Pulse
 
-- **What is this?**: A short explanation of the concept, state, or control.
-- **Why does it matter?**: The operational or security effect on your infrastructure.
-- **What can I do?**: The safe next action you can take in the console.
+Connect the Web console directly to a local **NDX Sentinel** Companion P23 operator socket, a Corporate Ops-Base Git checkout, and a Pulse Receiver data directory:
 
-You can enable or disable Hints Mode in your operator preferences at any time.
+```bash
+./ndx-dash web \
+  --operator-socket /path/to/sre/.sentinel/operator.sock \
+  --opsbase-repo /path/to/corporate-ops-base \
+  --pulse-data-dir /path/to/pulse-data \
+  --nominations-dir /path/to/private-nominations
+```
 
-## Guided Onboarding Tracks
+- `--operator-socket` connects exclusively to the local Companion private Unix socket (`0700`/`0600`) for native P23 C3 reviews. Passphrases are never cached or stored.
+- `--opsbase-repo` statically scans your local Git Ops-Base repository (Stage 2 Shared kits and `.ops-base/nominations/MC-*.json`).
+- `--pulse-data-dir` reads active Stage 1 observations from the Pulse Receiver's atomic JSON store (zero SQLite).
+- `--nominations-dir` stores private `0600` local migration nomination drafts before explicit Git publication.
 
-NDX Dash includes three offline guided onboarding tracks for common operator workflows:
+## Use Design X Pulse CLI (`ndx-dash pulse`)
 
-- **Track 1 · `ndx-ip` Sovereign Mesh**: Trace a directional grant from discovery to revocation, or inspect an offline `bundle-*.ndx` with `pin.json`.
-- **Track 2 · NDX Sentinel Server Management**: Follow a durable `Customer Sync` run from kit and allowed origin to live logs and license status.
-- **Track 3 · Yin-Yang Fleet**: Inspect `snlite` Companion, check a CRM-ready kit, and simulate a Hermes C3 approval without starting execution.
+`ndx-dash pulse` lets personal Companion workstations publish opted-in kit metadata outbound without opening any inbound ports on `snlite`:
+
+1. Preview what would be published without sending network traffic or advancing sequence counters:
+
+```bash
+./ndx-dash pulse publish --profile /path/to/publisher.json --dry-run
+```
+
+2. Publish opted-in observations to your team's Pulse Receiver:
+
+```bash
+./ndx-dash pulse publish --profile /path/to/publisher.json
+```
+
+3. Poll outbound migration nominations addressed to your workstation in the Corporate Ops-Base Git repository:
+
+```bash
+./ndx-dash pulse inbox --repo /path/to/corporate-ops-base --publisher workstation-alice
+```
+
+4. Run the isolated Pulse Receiver listener (loopback for local testing, or with `--tls-cert` and `--tls-key` for non-loopback addresses):
+
+```bash
+./ndx-dash pulse serve \
+  --pulse-listen 127.0.0.1:8443 \
+  --data-dir /path/to/pulse-data
+```
+
+<!-- ndx-ste-mode: description -->
+## Hints Mode and Guided Onboarding
+
+Hints Mode is enabled on first launch and uses a consistent three-question structure (*What is this? / Why does it matter? / What can I do?*). Toggle it at any time in the Web top bar or with `H` in the TUI.
+
+Three offline guided onboarding tracks walk through real console workflows without touching live infrastructure:
+
+- **Track 1 · `ndx-ip` Sovereign Mesh**: Inspect `PQ_STRICT` posture, trace a directional grant, check `:why`, and observe expiry/revocation.
+- **Track 2 · NDX Sentinel Fleet**: Inspect dotted `/v2/capabilities`, kits/flows, durable executions, redacted logs, and sanitized license status.
+- **Track 3 · Yin-Yang Ops-Base & P23 Reviews**: Correlate Companion pulses with Ops-Base kits, run read-only graduation preflight, and review a multi-file C3 proposal without dispatching execution.

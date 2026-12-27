@@ -34,10 +34,34 @@ func TestImportIsolation(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			switch path {
-			case "sync", "context", "time", "errors", "strconv", "github.com/ndx-au/ndx-dash/internal/model", "github.com/ndx-au/ndx-dash/internal/events", "github.com/ndx-au/ndx-dash/internal/capabilities":
+			switch file {
+			case "demo.go":
+				switch path {
+				case "sync", "context", "time", "errors", "strconv", "github.com/ndx-au/ndx-dash/internal/model", "github.com/ndx-au/ndx-dash/internal/events", "github.com/ndx-au/ndx-dash/internal/capabilities":
+				default:
+					t.Errorf("%s: unexpected demo dependency %s", file, path)
+				}
+			case "showcase.go":
+				// Anti-Drift Rule 2: showcase.go decodes synthetic payloads through real
+				// production decoders while still forbidding all network/OS/filesystem/
+				// database/credential packages (net, net/http, os, os/exec, syscall,
+				// database/sql, internal/profiles, internal/privatefile).
+				switch path {
+				case "bytes", "encoding/json", "errors", "fmt", "maps", "slices", "strings", "sync", "time",
+					"github.com/ndx-au/ndx-dash/internal/events",
+					"github.com/ndx-au/ndx-dash/internal/model",
+					"github.com/ndx-au/ndx-dash/internal/providers/ndxip",
+					"github.com/ndx-au/ndx-dash/internal/providers/opsbase",
+					"github.com/ndx-au/ndx-dash/internal/providers/sentinel/catalog",
+					"github.com/ndx-au/ndx-dash/internal/providers/sentinel/control",
+					"github.com/ndx-au/ndx-dash/internal/providers/sentinel/operator",
+					"github.com/ndx-au/ndx-dash/internal/pulse",
+					"github.com/ndx-au/ndx-ip/core/wire":
+				default:
+					t.Errorf("%s: unexpected showcase dependency %s", file, path)
+				}
 			default:
-				t.Errorf("unexpected demo dependency %s", path)
+				t.Errorf("unexpected demo source file %s importing %s", file, path)
 			}
 		}
 	}
