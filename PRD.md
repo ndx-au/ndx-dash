@@ -2,7 +2,7 @@
 
 - **Product:** NDX Dash (`ndx-au/ndx-dash`)
 - **License:** Apache-2.0 (public repository)
-- **Status:** Draft v2 (includes Hints Mode, 3-Track Guided Onboarding, and Isolated Demo Provider)
+- **Status:** Draft v3 (Four-Pillar Operator Console: NDX-IP P13, Multi-Instance Sentinel M9, Yin-Yang Ops-Base & Pulse, Sentinel-Native P23 Reviews)
 - **Related documents:** [ROADMAP.md](ROADMAP.md), [AGENTS.md](AGENTS.md), [README.md](README.md)
 
 ---
@@ -22,9 +22,10 @@ Operators need one calm, trustworthy console to inspect overlay topology and aut
 
 ## 2. Target Users and Primary Workflows
 
-- **Network and infrastructure operators (`ndx-ip`):** Inspect cluster health, Raft quorum versus endpoint reachability, DNS records, trust and certificate expiry, offline public bundles, and explainable authorization decisions (`:why`).
-- **Automation operators (NDX Sentinel):** Attach to one or more **NDX Sentinel** instances (Server HTTP, local Companion, or `ndx-ip` Mesh), inspect kits, flows, triggers, stores, and read-only license status, and stream live execution logs.
-- **Human approvers (Hermes + NDX Sentinel):** Review pending Class 3 (C3) human approval requests out of band in either the Web UI or TUI, inspect requester, target, operation, consequence class, sanitized arguments, kit revision, intent digest, and expiry, and record a single-use intent-bound approve or deny decision.
+- **Network and infrastructure operators (`ndx-ip`):** Inspect cluster health, per-directory Raft diagnostics and metrics, `ndx-relay` draining and trust revisions, `PQ_STRICT` (`Profile 2`) policy, compacted authority checkpoints, DNS records, trust and certificate expiry, offline public bundles, and contextual plain-English authorization decisions (`:why`).
+- **Automation operators (NDX Sentinel Fleet):** Supervise multiple **NDX Sentinel Server** (`snprod`) and local **NDX Sentinel Companion** (`snlite`) instances concurrently over Control v2 `/v2/*`, edition catalogs (`/hl/kt`, `/fl`), and `ndx-ip` Mesh `/ops/v1/*`, with paginated execution history (`blobs=0`), log snapshots, and optional non-blocking sanitized license status.
+- **Yin-Yang Ops-Base operators:** Observe consented Stage-1 Companion kit development (via opt-in privacy-minimized `ndx.kit-pulse.v1` snapshots), correlate them with Stage-2 Corporate Ops-Base Git kits and Stage-3 deployed Server kits, evaluate Demand/Readiness/Risk and destination + `ndx-ip` grant preflights, and issue revision-bound **Flag for Server Migration** nominations (`.ops-base/nominations/MC-*.json`) that notify staff workstations via outbound polling without exposing Companion inbound listeners or granting deployment authority.
+- **Human approvers (Sentinel Companion P23 + Legacy Hermes):** Review pending Class 3 (C3) multi-file authoring proposals and `unknown_outcome` recovery items over Sentinel Companion's native private operator socket (`/v2/operator/proposals`, challenge + Argon2id passphrase) or an opt-in quarantined legacy Hermes adapter — recording single-use intent-bound approve or deny decisions with strict `Approval != Dispatch`.
 
 ---
 
@@ -38,14 +39,15 @@ Operators need one calm, trustworthy console to inspect overlay topology and aut
   - **Embedded Web UI and Go BFF (`ndx-dash web`)** served via `net/http` + Server-Sent Events (SSE) with embedded static assets, **zero runtime Node.js**, and **zero external CDN calls**.
   - **Isolated Demo Mode (`ndx-dash --demo`, `ndx-dash tui --demo`, `ndx-dash web --demo`, and Web "Try Demo Mode")** backed by `internal/providers/demo` exercising the exact same UI, SSE, admission, and approval components over deterministic synthetic fixtures.
 
-### Pillar 2: Capability-Driven Providers
+### Pillar 2: Capability-Driven Multi-Target Providers & Four-Pillar Operator Console
 
-Small, explicit provider interfaces (`TopologyReader`, `ExecutionReader`, `LogStreamer`, `ApprovalReviewer`, `LicenseStatusReader`) decouple the UI from backend transports and allow graceful degradation when a capability is unavailable:
+One unified 4-pillar information architecture (`Mesh`, `Fleet`, `Ops-Base`, `Reviews`) spans responsive Desktop (`1280–1920px` left rail + persistent contextual inspector), Mobile (`320–440px` bottom bar + dedicated detail views with restored selection/scroll), and Bubble Tea TUI (`1`–`4` tabs). Small, paginated provider interfaces (`TopologyReader`, `DirectoryDiagnosticsReader`, `RelayDiagnosticsReader`, `MetricsReader`, `CatalogReader`, `ExecutionReader`, `ProposalReader`, `ProposalReviewer`, `OpsBaseReader`, `MigrationNominator`, `LicenseStatusReader`) and a bounded concurrent collection manager decouple the UI from backend transports and carry explicit per-observation `Coverage` and `Provenance`:
 
-- **`providers/ndxip`:** Connects to `ndx-ip` directory `/v3/diagnostics` and verified `/v3/stream` via `snapshot.Supervisor` and `consensus.ReloadingTLS`; reads dedicated read-only `ndx-netd` observer sockets (`--observer-socket` / `--observer-uid`) and opt-in `ndx-relay` aggregate observer sockets; supports Mode 0 offline inspection of public `bundle-*.ndx` and independent `pin.json`.
-- **`providers/sentinel`:** Supports Server HTTP (Ed25519 signed or bearer token), Companion local (loopback or private Unix socket — never exposed remotely through the BFF), and Mesh (`/ops/v1/*` via `ndx-ip` broker with zero HTTP fallback). Targets Control v2 `/v2/*` with documented compatibility adapters where required.
-- **`providers/hermes`:** Consumes an authenticated out-of-band review and human C3 approval/denial contract. Never reads Hermes or **NDX Sentinel** SQLite databases directly.
-- **`providers/demo`:** Implements the exact same capability interfaces over deterministic in-memory fixtures and controllable synthetic time, performing zero outbound network or Unix socket I/O and carrying `model.SourceDemo` provenance throughout.
+- **`providers/ndxip`:** Connects to `ndx-ip` post-P13 (`842faee`+) directory `/v3/diagnostics`, `/v3/metrics`, and verified `/v3/stream` via `snapshot.Supervisor` (supporting compacted `AuthorityCheckpoint` cold sync and `PQ_STRICT` `Profile 2`); observes authenticated `ndx-relay` `/diagnostics` and `/metrics`; reads optional loopback `ndx-netd` `/metrics` and fail-closed dedicated observer sockets (`--observer-socket`); supports Mode 0 offline inspection of public `bundle-*.ndx` and independent `pin.json`.
+- **`providers/sentinel` (`control/`, `catalog/`, `mesh/`, `operator/`):** Speaks real committed Sentinel M8/M9 Control v2 (`/v2/identity`, dotted `/v2/capabilities`, `/v2/health/*`, `/v2/diagnostics`, paginated `/v2/executions?blobs=0`, JSON `/v2/executions/{id}/logs`, scoped `/v2/proposals`), edition catalogs (`/hl/kt`, `/fl`), explicit Mesh routes (`/ops/v1/health`, `/inventory`, `/flows`, `/executions/{id}` with zero HTTP fallback), and local P23 `.sentinel/operator.sock` (`/v2/operator/proposals*`).
+- **`pulse/` & `providers/opsbase`:** Provides an optional, isolated **Pulse Receiver** (`POST /pulse/v1/kit-observations` on its own mux/TLS/auth listener backed by bounded atomic JSON snapshots — zero SQLite dependency) plus headless `ndx-dash pulse publish` / `ndx-dash pulse inbox` commands, Git Corporate Ops-Base kit & nomination reading (`.ops-base/nominations/MC-*.json`), destination + `ndx-ip` grant preflight, and **Flag for Server Migration**.
+- **`providers/hermes` (Legacy Adapter):** Opt-in quarantined adapter for legacy out-of-band `/v1/approvals` feeds; never silently substitutes for Sentinel-native P23 operator review and never reads SQLite databases directly.
+- **`providers/demo`:** Implements the exact same production decoders over producer-grounded fixture packs (`internal/contracts/testdata/`) and deterministic `ScenarioState`, performing zero outbound network or Unix socket I/O and carrying `model.SourceDemo` provenance throughout.
 - **`providers/phc`:** Reserved extension point for future providers.
 
 ### Pillar 3: Two Flagship Features

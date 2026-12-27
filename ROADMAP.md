@@ -1,7 +1,7 @@
 # Roadmap
 
 - **Authoritative PRD:** [PRD.md](PRD.md)
-- **Plan revision:** v2 (2026-12-24 — folded in Hints Mode, 3-Track Guided Onboarding, and Isolated Demo Provider)
+- **Plan revision:** v3 (2026-12-27 — added M6–M8 / P09–P13 for NDX-IP P13, Sentinel M9 real wire contracts, 4-pillar responsive Web+TUI, P23 native reviews, Yin-Yang Ops-Base & Pulse; re-gated P08 retirement behind P13)
 - **Execution state:** Tracked on GitHub issues per phase and reconciled into `ROADMAP.state.json` once `P00` workslices are composed.
 
 ---
@@ -15,7 +15,10 @@
 | **M2 — Embedded `ndx-ip` Web Dashboard, Topology Graph & Onboarding Track 1** | Operators can inspect `ndx-ip` topology, capability flows, Raft quorum vs. reachability, DNS, trust/expiry, and public bundles in a zero-Node embedded Web UI with Hints Mode, Try Demo Mode, and Guided Onboarding Track 1. | `P03` | `M1` | Go BFF enforces loopback/Unix default, Host/CSRF/CSP/session checks, and SSE `Last-Event-ID` resume; zero runtime Node and zero external CDN requests; interactive capability-flow graph, accessible table, Web Hints toggle, Welcome screen, and Track 1 mesh tutorial pass offline and with source-switching isolation. |
 | **M3 — NDX Sentinel Provider, Unified C3 Approval Inbox & Onboarding Tracks 2–3** | Operators can supervise **NDX Sentinel** instances (Server HTTP, Companion, Mesh), review/decide Hermes + **NDX Sentinel** C3 human approvals in Web and TUI, and complete all 3 guided onboarding tracks offline in <=180s. | `P04`, `P05` | `M2` | `providers/sentinel` passes Control v2 `/v2/*` and compatibility adapter tests plus Track 2; `providers/hermes` C3 Approval Inbox enforces single-use intent-bound approve/deny, never auto-dispatches, and passes Track 3 and combined <=180s offline + cross-source isolation qualification. |
 | **M4 — High-Assurance `ndx-ip` Admin Publication & Multi-Cluster Ops** | Authorized admins can publish pre-authorized records, confirm revocations, and perform forward-only rollbacks using isolated admin credentials across multiple clusters. | `P06` | `M3` | Distinct admin SPKI enforced (`ndx-dash-admin` or gated admin mode); read-only observer credentials cannot invoke admin publication; multi-network switching and optional durable event history verified. |
-| **M5 — Cutover Acceptance & `sentinel-dash` Retirement** | Operators migrate cleanly from legacy `sentinel-dash` to `ndx-dash`, and `sentinel-dash` is removed from `ndx-au/sentinel` without breaking `sentinel mcp --sign`. | `P07`, `P08` | `M4` | Profile migration, browser/API parity, forked-client DRM bypass negative test, and side-by-side operator acceptance pass (`P07`); `cmd/sentinel-dash`, `internal/dashboard`, and `dashboard/` deleted in `ndx-au/sentinel` while headless releases and `sentinel mcp --sign` pass (`P08`). |
+| **M5 — Initial Cutover Baseline** | Historical `sentinel-dash` profile migrator and initial parity harness (`P07`); retirement (`P08`) re-gated to `M8` after discovering Sentinel Control v2 wire-contract drift. | `P07` | `M4` | Historical `P07` verified; replacement acceptance re-qualified in `P13` prior to destructive removal in `P08`. |
+| **M6 — Live Operator Console & Contract Truth** | Operators inspect real `ndx-ip` post-P13 infrastructure and multiple real **NDX Sentinel** Server/Companion/Mesh targets in one responsive 4-pillar Web + TUI console. | `P09`, `P10` | `M5` | `ndx-ip` bumped to post-P13 (`842faee`+), real `sentinel` M8/M9 wire adapters (`control/`, `catalog/`, `mesh/`), producer fixture anti-drift tests, multi-target collection core, and responsive Desktop/Mobile/TUI 4-pillar workspace pass live producer checks. |
+| **M7 — Human Governance & Yin-Yang Ops-Base** | Authorized local operators review Sentinel-native P23 proposals, and org operators observe opted-in Stage-1 Companion kits, correlate with Git Ops-Base & Server deployments, and flag kits for Server migration. | `P11`, `P12` | `M6` | Live Sentinel P23 `.sentinel/operator.sock` challenge/approve/deny passes with `Approval != Dispatch`; isolated Pulse Receiver (`ndx.kit-pulse.v1`), `ndx-dash pulse publish`/`inbox`, Git `.ops-base/nominations/MC-*.json`, and destination + `ndx-ip` preflight pass positive and known-bad controls. |
+| **M8 — Anti-Drift Showcase, Replacement Acceptance & `sentinel-dash` Retirement** | Demo Mode shares production decoders with zero schema drift, live producer replacement acceptance passes across all surfaces, and legacy `sentinel-dash` is retired cleanly in `ndx-au/sentinel`. | `P13`, `P08` | `M7` | Anti-drift multi-instance Yin-Yang demo, live producer compatibility matrix, mobile+desktop Playwright + TUI PTY qualification, commercial DRM negative test, and operator sign-off pass (`P13`), unblocking legacy removal (`P08`). |
 
 ---
 
@@ -161,9 +164,70 @@
   - `P07-S02` -> [#27](https://github.com/ndx-au/ndx-dash/issues/27) (Browser/API parity suite and forked-client commercial invariant negative qualification; deps: `P07-S01`)
   - `P07-S03` -> [#28](https://github.com/ndx-au/ndx-dash/issues/28) (Independent P07 verification gate, tri-OS checks, and M5 cutover docs + wiki; deps: `P07-S01`, `P07-S02`)
 
-### P08 — Legacy `sentinel-dash` Retirement in `ndx-au/sentinel`
+### P09 — Wire Reconciliation, Producer Fixtures, and Multi-Target Core
 
-- **Milestone and entry conditions** — Parent milestone: **M5**. Entry conditions: `P07` `PHASE_CLEAN` and operator acceptance recorded.
+- **Milestone and entry conditions** — Parent milestone: **M6**. Entry conditions: `P07` historical baseline complete and mobile dashboard PR (`#30`) consolidated onto `main`.
+- **Outcome and scope** — Upgrades `github.com/ndx-au/ndx-ip` to post-P13 (`842faee`+), establishes producer-grounded contract fixture packs (`internal/contracts/testdata/{ndxip,sentinel,pulse}/`) with field-corruption anti-drift tests, expands `internal/providers/ndxip` (full 7-field `/v3/diagnostics`, compacted `AuthorityCheckpoint`, `PQ_STRICT` `Profile 2`, same-generation view sequence, `ndx-relay` `/diagnostics`, bounded Prometheus `/metrics`), evolves core `model`/`capabilities`/`profiles`/`collector` into a multi-target collection architecture with deterministic legacy profile migration, and rewrites `internal/providers/sentinel` into `control/`, `catalog/`, and `mesh/` adapters matching real committed Sentinel M8/M9 wire contracts (`7dfb59f`).
+- **Exit gates** —
+  1. Cold sync past 5,000+ generations succeeds; per-directory 403 auth failure remains distinct from reachability and verified quorum; `ndx-relay` draining and reload errors decode accurately.
+  2. Real Sentinel Companion/Server/Mesh wire fixtures and live disposable `sndev`/`snlitedev` binaries pass production decoders (`control/`, `catalog/`, `mesh/`), with paginated `blobs=0` executions, JSON log snapshots, and non-blocking optional license.
+  3. Multi-target `internal/collector` isolates slow/failing targets from healthy ones; legacy profiles migrate cleanly with preserved endpoint bindings; `CGO_ENABLED=0`, `-race`, quad-OS builds, and public boundary guard pass.
+- **Known-bad controls** —
+  1. Corrupt fixture fields (`execution_id -> id`, `msg -> Message`, `kit_name -> Name`, dotted capabilities -> obsolete `Features[]`) and confirm contract-drift tests reject them.
+  2. Corrupt a compacted checkpoint chain link and confirm rejection; disable mesh broker and confirm zero HTTP fallback; supply a cross-endpoint credential to profile migration and confirm refusal.
+- **Workslice mappings** —
+  - `P09-S01` -> [#31](https://github.com/ndx-au/ndx-dash/issues/31) (Upgrade `ndx-ip` to post-P13, add producer contract fixture packs, and expand `ndxip` diagnostics/relay/metrics; deps: none)
+  - `P09-S02` -> [#32](https://github.com/ndx-au/ndx-dash/issues/32) (Evolve core model, explained capabilities, multi-target profiles, and bounded collection manager; deps: none)
+  - `P09-S03` -> [#33](https://github.com/ndx-au/ndx-dash/issues/33) (Rewrite `providers/sentinel` into `control/`, `catalog/`, and `mesh/` adapters matching real Sentinel wire contracts; deps: `P09-S01`, `P09-S02`)
+  - `P09-S04` -> [#34](https://github.com/ndx-au/ndx-dash/issues/34) (Independent P09 verification gate, live producer interoperability, and M6 contract sign-off; deps: `P09-S01`, `P09-S02`, `P09-S03`)
+
+### P10 — Responsive Four-Pillar Operator Workspace (Web + TUI) & NDX-IP P13 Visibility
+
+- **Milestone and entry conditions** — Parent milestone: **M6**. Entry conditions: `P09` `PHASE_CLEAN`.
+- **Outcome and scope** — Replaces the fixed-440px 7-view layout with the responsive 4-pillar workspace (`Mesh`, `Fleet`, `Ops-Base`, `Reviews`) across Desktop (`1280–1920px` left rail + persistent contextual inspector), Mobile (`320–440px` bottom bar + dedicated detail views with restored selection/scroll), and multi-source Bubble Tea TUI (`1`–`4` tabs + `:network`/`:directories`/`:relays`/`:servers`/`:kits`/`:runs`/`:reviews`/`:candidates`/`:why`). Surfaces per-directory Raft diagnostics, `ndx-relay` health/draining, `PQ_STRICT` policy vs unknown peer readiness, same-generation updates, multi-instance Sentinel Fleet inventory + paginated executions/log snapshots, cross-pillar Needs Attention popover, per-observation provenance badges, and every UX fix from `initial-feedback-webui.md`.
+- **Exit gates** —
+  1. `tests/mobile-web.cjs` (`320–440px`) and `tests/desktop-web.cjs` (`1280–1920px`) pass with zero external CDN requests, preserved `:why` scroll/selection, >=44px mobile touch targets, and unbroken labels.
+  2. Multi-source TUI runs Mesh + Fleet + Reviews simultaneously with zero listening sockets and passes PTY checks (80x24, wide, `NO_COLOR=1`).
+- **Known-bad controls** —
+  1. Reinstating a 440px cap on desktop fails `tests/desktop-web.cjs`; returning HTTP 403 from a directory never displays healthy authorization; unanimous leader reports never fabricate verified quorum; missing license never hides executions.
+- **Workslice mappings** — Roadmap-level until `P10` phase entry.
+
+### P11 — Sentinel-Native Trusted Reviews (`P23` Convergence)
+
+- **Milestone and entry conditions** — Parent milestone: **M7**. Entry conditions: `P10` `PHASE_CLEAN`; Sentinel `P23` `.sentinel/operator.sock` (`/v2/operator/proposals*`) committed (`sentinel@7dfb59f`).
+- **Outcome and scope** — Implements `internal/providers/sentinel/operator/` consuming Sentinel Companion's private `.sentinel/operator.sock` (`/v2/operator/proposals`, `/challenge`, `/approve`, `/deny` with interactive passphrase — never persisted, never sending client `Authorization` headers, never exposed remotely through BFF), upgrades Web and TUI **Reviews** (`Pending`, `Recovery`, `History`) for multi-file diffs, declared external effects, and `unknown_outcome` recovery alerts, and quarantines `providers/hermes` as an opt-in legacy adapter.
+- **Exit gates** —
+  1. Live `snlitedev` P23 proposal approval and denial pass end-to-end through `ndx-dash` Web and TUI without dispatching `/apply` or mutating kit files (`Approval != Dispatch`).
+  2. Client bearer credentials and remote BFF requests are rejected from operator review; `unknown_outcome` stays visible until reconciled.
+- **Known-bad controls** —
+  1. Mismatched `intent_digest` or `action`, replayed `challenge_id`, client `Authorization` header on operator socket, and remote access attempt to local Companion review all fail closed.
+- **Workslice mappings** — Roadmap-level until `P11` phase entry.
+
+### P12 — Stage-1 Companion Pulse & Git Corporate Ops-Base Graduation
+
+- **Milestone and entry conditions** — Parent milestone: **M7**. Entry conditions: `P10` `PHASE_CLEAN` (can execute in parallel with `P11`).
+- **Outcome and scope** — Implements Design X for Yin-Yang fleet observation and **Flag for Server Migration**: public `ndx.kit-pulse.v1` closed schema, opt-in headless `ndx-dash pulse publish` and `ndx-dash pulse inbox` commands, optional isolated **Pulse Receiver** (`--pulse-listen` on its own mux/TLS/auth listener with bounded atomic JSON snapshot persistence and zero SQLite dependency), Git Corporate Ops-Base kit & `.ops-base/nominations/MC-*.json` (`ndx.migration-candidate.v1`) provider (`internal/providers/opsbase/`), independent Demand/Readiness/Risk assessments with revision-bound test checks and overlap hints, destination Server capability + read-only `ndx-ip` grant preflight, and full Web + TUI **Ops-Base** views.
+- **Exit gates** —
+  1. Unpublished opted-in Companion kit appears in Stage-1 Ops-Base via `ndx-dash pulse publish`; nonparticipating workstations stay invisible; zero inbound ports are added to `snlite`.
+  2. **Flag for Server Migration** creates local drafts vs published Git `.ops-base/nominations/MC-*.json`, closes the loop to `ndx-dash pulse inbox`, runs read-only destination + `ndx-ip` preflight, and requires actual Server deployment evidence for Stage 3 (`Graduated`).
+- **Known-bad controls** —
+  1. Unregistered publisher, replayed monotonic sequence, forbidden fields (source/secrets/logs/SQLite paths), changed kit revision with stale test evidence, and missing network grant failing preflight without mutating policy all fail closed.
+- **Workslice mappings** — Roadmap-level until `P12` phase entry.
+
+### P13 — Anti-Drift Yin-Yang Showcase, Live Qualification & Replacement Acceptance
+
+- **Milestone and entry conditions** — Parent milestone: **M8**. Entry conditions: `P11` and `P12` `PHASE_CLEAN`.
+- **Outcome and scope** — Rebuilds `internal/providers/demo` under the 5 anti-drift rules (all demo payloads decoded through production wire decoders; coherent 2-site `PQ_STRICT` mesh + draining relay + 2 Servers + local Companion + staff pulses + Stage 1/2/3 kits + multi-file P23 proposal + `unknown_outcome` item; 3 streamlined tutorials), executes full live producer compatibility matrix (`ndx-ip` + `sentinel` Server/Companion/Mesh/P23), runs mobile + desktop Playwright + TUI PTY + quad-OS `CGO_ENABLED=0` + public-repo guard + modified-client server-side commercial enforcement negative test, updates docs, and records replacement acceptance to unblock `P08`.
+- **Exit gates** —
+  1. Demo and live adapters decode identical producer fixture shapes with zero demo-only DTO fields; demo cannot touch live credentials or real actions.
+  2. Full live producer matrix, mobile/desktop/TUI qualification, modified-client DRM negative test, and independent phase-exit verification pass `PHASE_CLEAN`.
+- **Known-bad controls** —
+  1. Reintroducing a synthetic-only DTO field fails contract-drift tests; cross-source demo→real approval or nomination fails closed; modified `ndx-dash` without UI license checks still fails server-side on unlicensed Sentinel operation.
+- **Workslice mappings** — Roadmap-level until `P13` phase entry.
+
+### P08 — Legacy `sentinel-dash` Retirement in `ndx-au/sentinel` (Re-Gated)
+
+- **Milestone and entry conditions** — Parent milestone: **M8** *(re-gated from M5 on 2026-12-27 after Sentinel wire-contract drift audit)*. Entry conditions: `P13` `PHASE_CLEAN` and explicit operator retirement sign-off recorded.
 - **Outcome and scope** — Removes `cmd/sentinel-dash`, `internal/dashboard`, `dashboard/`, and legacy frontend CI/GoReleaser jobs from `ndx-au/sentinel`, while keeping headless **NDX Sentinel** releases and `sentinel mcp --sign` (`internal/dashstore`) independently functional. Covers PRD Section 4 retirement criterion 5.
 - **Exit gates** —
   1. `cmd/sentinel-dash`, `internal/dashboard`, and `dashboard/` are removed from `ndx-au/sentinel` with passing CI and GoReleaser dry-run.
@@ -171,4 +235,4 @@
 - **Known-bad controls** —
   1. Confirm no remaining build target or CI workflow in `ndx-au/sentinel` references `sentinel-dash` or npm/Tailwind assets.
   2. Run `sentinel mcp --sign` with an invalid key and confirm expected failure alongside the passing signed case.
-- **Workslice mappings** — Roadmap-level until `P08` phase entry.
+- **Workslice mappings** — Roadmap-level until `P13` sign-off and explicit cross-repository authorization.
