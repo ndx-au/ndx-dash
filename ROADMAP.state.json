@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "repository": "ndx-au/ndx-dash",
-  "reconciled_at": "2026-12-24T09:53:59Z",
+  "reconciled_at": "2026-12-27T08:33:27Z",
   "roadmap_path": "ROADMAP.md",
-  "roadmap_sha256": "e8b17cfa415411ca063c3dd6e8c1dec7cf7c118b9589511091d6022613ddfd45",
+  "roadmap_sha256": "c3c71f22d43bc9a973c5b770ffe28aadcf008b12cdee6dff6cd2833f99f5b5ef",
   "phases": {
     "P00": {
       "milestone": "M0",
@@ -520,7 +520,107 @@
       "anomalies": []
     },
     "P08": {
-      "milestone": "M5",
+      "milestone": "M8",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P09": {
+      "milestone": "M6",
+      "status": "in_progress",
+      "required_slices": [
+        "P09-S01",
+        "P09-S02",
+        "P09-S03",
+        "P09-S04"
+      ],
+      "slices": [
+        {
+          "id": "P09-S01",
+          "issue_number": 31,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/31",
+          "title": "[P09-S01] Upgrade ndx-ip to post-P13, add producer contract fixture packs, and expand ndxip diagnostics/relay/metrics",
+          "dependencies": [],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T08:31:51Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/31"
+          ]
+        },
+        {
+          "id": "P09-S02",
+          "issue_number": 32,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/32",
+          "title": "[P09-S02] Evolve core model, explained capabilities, multi-target profiles, and bounded collection manager",
+          "dependencies": [],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T08:31:53Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/32"
+          ]
+        },
+        {
+          "id": "P09-S03",
+          "issue_number": 33,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/33",
+          "title": "[P09-S03] Rewrite providers/sentinel into control, catalog, and mesh adapters matching real Sentinel wire contracts",
+          "dependencies": [
+            "P09-S01",
+            "P09-S02"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T08:31:54Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/33"
+          ]
+        },
+        {
+          "id": "P09-S04",
+          "issue_number": 34,
+          "issue_url": "https://github.com/ndx-au/ndx-dash/issues/34",
+          "title": "[P09-S04] Independent P09 verification gate, live producer interoperability, and M6 contract sign-off",
+          "dependencies": [
+            "P09-S01",
+            "P09-S02",
+            "P09-S03"
+          ],
+          "state": "OPEN",
+          "state_reason": "",
+          "updated_at": "2026-12-27T08:31:55Z",
+          "evidence_links": [
+            "https://github.com/ndx-au/ndx-dash/issues/34"
+          ]
+        }
+      ],
+      "anomalies": []
+    },
+    "P10": {
+      "milestone": "M6",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P11": {
+      "milestone": "M7",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P12": {
+      "milestone": "M7",
+      "status": "unplanned",
+      "required_slices": [],
+      "slices": [],
+      "anomalies": []
+    },
+    "P13": {
+      "milestone": "M8",
       "status": "unplanned",
       "required_slices": [],
       "slices": [],
