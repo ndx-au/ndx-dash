@@ -31,27 +31,29 @@ type FleetTarget struct {
 
 // FleetInstanceSummary is the normalized fleet inventory row returned by GET /api/fleet.
 type FleetInstanceSummary struct {
-	TargetID        string           `json:"target_id"`
-	Name            string           `json:"name"`
-	Edition         string           `json:"edition"`
-	EditionLabel    string           `json:"edition_label"`
-	Transport       string           `json:"transport"`
-	Coverage        m.Coverage       `json:"coverage"`
-	CoverageLabel   string           `json:"coverage_label"`
-	Healthy         bool             `json:"healthy"`
-	Ready           bool             `json:"ready"`
-	LedgerAvailable bool             `json:"ledger_available"`
-	Capabilities    map[string]bool  `json:"capabilities"`
-	KitCount        int              `json:"kit_count"`
-	FlowCount       int              `json:"flow_count"`
-	LoadErrorCount  int              `json:"load_error_count"`
-	RunCount        int              `json:"run_count"`
-	License         *m.LicenseStatus `json:"license,omitempty"`
-	Freshness       string           `json:"freshness"`
-	SourceLabel     string           `json:"source_label"`
-	Version         string           `json:"version,omitempty"`
-	Principal       string           `json:"principal,omitempty"`
-	Error           string           `json:"error,omitempty"`
+	TargetID        string            `json:"target_id"`
+	Name            string            `json:"name"`
+	Edition         string            `json:"edition"`
+	EditionLabel    string            `json:"edition_label"`
+	Transport       string            `json:"transport"`
+	Coverage        m.Coverage        `json:"coverage"`
+	CoverageLabel   string            `json:"coverage_label"`
+	CredentialScope m.CredentialScope `json:"credential_scope,omitempty"`
+	Signals         m.FleetSignals    `json:"signals"`
+	Healthy         bool              `json:"healthy"`
+	Ready           bool              `json:"ready"`
+	LedgerAvailable bool              `json:"ledger_available"`
+	Capabilities    map[string]bool   `json:"capabilities"`
+	KitCount        int               `json:"kit_count"`
+	FlowCount       int               `json:"flow_count"`
+	LoadErrorCount  int               `json:"load_error_count"`
+	RunCount        int               `json:"run_count"`
+	License         *m.LicenseStatus  `json:"license,omitempty"`
+	Freshness       string            `json:"freshness"`
+	SourceLabel     string            `json:"source_label"`
+	Version         string            `json:"version,omitempty"`
+	Principal       string            `json:"principal,omitempty"`
+	Error           string            `json:"error,omitempty"`
 }
 
 // FleetListResponse wraps GET /api/fleet.
@@ -730,6 +732,19 @@ func demoFleetData(a *session) ([]FleetInstanceSummary, map[string]FleetKitsResp
 			},
 		},
 	}
+	for i := range instances {
+		instances[i].CredentialScope = m.CredentialScopeFleetObserver
+		instances[i].Signals = m.FleetSignals{
+			HealthLive:   m.SignalOK,
+			HealthReady:  m.SignalOK,
+			Identity:     m.SignalOK,
+			Capabilities: m.SignalOK,
+			Diagnostics:  m.SignalOK,
+			Kits:         m.SignalOK,
+			Flows:        m.SignalOK,
+			Executions:   m.SignalOK,
+		}
+	}
 	return instances, kits, execs, logs
 }
 
@@ -765,6 +780,16 @@ func (s *server) summarizeLiveTarget(ctx context.Context, r *http.Request, a *se
 		Capabilities:  map[string]bool{},
 		Freshness:     "Unknown",
 		SourceLabel:   "LIVE · " + t.ID,
+		Signals: m.FleetSignals{
+			HealthLive:   m.SignalNotConfigured,
+			HealthReady:  m.SignalNotConfigured,
+			Identity:     m.SignalNotConfigured,
+			Capabilities: m.SignalNotConfigured,
+			Diagnostics:  m.SignalNotConfigured,
+			Kits:         m.SignalNotConfigured,
+			Flows:        m.SignalNotConfigured,
+			Executions:   m.SignalNotConfigured,
+		},
 	}
 	if sum.Name == "" {
 		sum.Name = t.ID
@@ -774,6 +799,7 @@ func (s *server) summarizeLiveTarget(ctx context.Context, r *http.Request, a *se
 		return sum
 	}
 	if t.Control != nil {
+		sum.CredentialScope = t.Control.Scope()
 		probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		if idDoc, err := t.Control.Identity(probeCtx); err == nil {
@@ -784,21 +810,35 @@ func (s *server) summarizeLiveTarget(ctx context.Context, r *http.Request, a *se
 			sum.Version = idDoc.Version
 			sum.Principal = idDoc.Principal
 			sum.Freshness = "Fresh"
+			sum.Signals.Identity = m.SignalOK
 		} else {
+			sum.Signals.Identity = control.SignalStateOf(err)
 			sum.Error = err.Error()
 		}
 		if capDoc, err := t.Control.Capabilities(probeCtx); err == nil {
 			sum.Capabilities = capDoc.Flags
 			sum.Freshness = "Fresh"
+			sum.Signals.Capabilities = m.SignalOK
+		} else {
+			sum.Signals.Capabilities = control.SignalStateOf(err)
 		}
 		if h, err := t.Control.HealthLive(probeCtx); err == nil {
 			sum.Healthy = h.OK
+			sum.Signals.HealthLive = m.SignalOK
+		} else {
+			sum.Signals.HealthLive = control.SignalStateOf(err)
 		}
 		if h, err := t.Control.HealthReady(probeCtx); err == nil {
 			sum.Ready = h.OK
+			sum.Signals.HealthReady = m.SignalOK
+		} else {
+			sum.Signals.HealthReady = control.SignalStateOf(err)
 		}
 		if d, err := t.Control.Diagnostics(probeCtx); err == nil {
 			sum.LedgerAvailable = d.Ledger
+			sum.Signals.Diagnostics = m.SignalOK
+		} else {
+			sum.Signals.Diagnostics = control.SignalStateOf(err)
 		}
 		if t.Catalog != nil {
 			if kits, err := t.Catalog.ListKits(probeCtx); err == nil {
@@ -808,13 +848,22 @@ func (s *server) summarizeLiveTarget(ctx context.Context, r *http.Request, a *se
 						sum.LoadErrorCount++
 					}
 				}
+				sum.Signals.Kits = m.SignalOK
+			} else {
+				sum.Signals.Kits = control.SignalStateOf(err)
 			}
 			if flows, err := t.Catalog.ListFlows(probeCtx); err == nil {
 				sum.FlowCount = len(flows)
+				sum.Signals.Flows = m.SignalOK
+			} else {
+				sum.Signals.Flows = control.SignalStateOf(err)
 			}
 		}
 		if page, err := t.Control.ListExecutions(probeCtx, 50, 0, false); err == nil {
 			sum.RunCount = len(page.Executions)
+			sum.Signals.Executions = m.SignalOK
+		} else {
+			sum.Signals.Executions = control.SignalStateOf(err)
 		}
 		if t.Legacy != nil {
 			lic := t.Legacy.WithGeneration(a.target.Generation).License()
@@ -826,14 +875,19 @@ func (s *server) summarizeLiveTarget(ctx context.Context, r *http.Request, a *se
 		return sum
 	}
 	if t.Legacy != nil {
+		sum.CredentialScope = t.Legacy.Scope()
 		live := t.Legacy.WithGeneration(a.target.Generation)
 		sum.SourceLabel = "LIVE · " + live.Source().ProfileID
 		caps := live.Capabilities()
 		if caps.Verification == m.Failed || caps.Freshness != m.Fresh {
+			sum.Signals.Identity = m.SignalUnreachable
+			sum.Signals.Capabilities = m.SignalUnreachable
 			sum.Error = "NDX Sentinel read unavailable"
 			return sum
 		}
 		sum.Freshness = "Fresh"
+		sum.Signals.Identity = m.SignalOK
+		sum.Signals.Capabilities = m.SignalOK
 		sum.Healthy = true
 		sum.Ready = true
 		sum.LedgerAvailable = caps.Value.DurableLedger
@@ -849,12 +903,15 @@ func (s *server) summarizeLiveTarget(ctx context.Context, r *http.Request, a *se
 		kit, flow := live.Catalog()
 		if kit.Verification != m.Failed && kit.Value.Name != "" {
 			sum.KitCount = 1
+			sum.Signals.Kits = m.SignalOK
 		}
 		if flow.Verification != m.Failed && flow.Value.Name != "" {
 			sum.FlowCount = 1
+			sum.Signals.Flows = m.SignalOK
 		}
 		if ex := live.Execution(); ex.Verification != m.Failed && ex.Value.ID != "" {
 			sum.RunCount = 1
+			sum.Signals.Executions = m.SignalOK
 		}
 		// License is optional — never block or fail instance summary if unavailable.
 		if lic := live.License(); lic.Verification != m.Failed && lic.Value.Status != "" {

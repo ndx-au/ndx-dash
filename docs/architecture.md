@@ -17,7 +17,7 @@ The NDX stack separates networking, automation, agent proposals, and human contr
 One shared Go core serves four operator pillars across responsive Desktop Web (`1280–1920px` left rail + persistent contextual inspector), Mobile Web (`320–440px` bottom bar + dedicated detail views), Bubble Tea TUI (`1`–`4` tabs + `:` commands), and scriptable CLI:
 
 1. **Mesh**: `ndx-ip` topology, `:why` admission verdicts, Raft quorum vs. directory reachability, `PQ_STRICT` profile posture, relay diagnostics, allowlisted metrics, and offline Mode 0 bundle inspection.
-2. **Fleet**: Multi-target **NDX Sentinel** Server and Companion health, dotted capabilities, kit/flow catalogs, paginated executions (`blobs=0`), redacted logs, and explicit Mesh ops views.
+2. **Fleet**: Multi-target **NDX Sentinel** Server and Companion health, dotted capabilities, kit/flow catalogs, paginated executions (`blobs=0`), redacted logs, explicit Mesh ops views, and per-endpoint observation signal states (`ok`, `not_configured`, `unavailable`, `policy_denied`, `auth_failed`, `unreachable`, `decode_error`, `error`).
 3. **Ops-Base**: Yin-Yang kit lifecycle across Stage 1 (Companion pulses), Stage 2 (Git Corporate Ops-Base), and Stage 3 (deployed Sentinel Servers) with independent Demand/Readiness/Risk axes, read-only preflight, and migration nominations.
 4. **Reviews**: Native **NDX Sentinel** Companion P23 C3 proposal inbox over `.sentinel/operator.sock` plus an explicitly opted-in quarantined legacy Hermes adapter.
 
@@ -44,7 +44,7 @@ All surfaces share the same core internal packages:
 
 ### `providers/sentinel/{control,catalog,mesh,operator}`
 
-- **`control/`**: Wire-exact read-only Sentinel Control v2 client (`/v2/identity`, flat dotted `/v2/capabilities`, `/v2/health/live`, `/v2/health/ready`, `/v2/diagnostics`, cursor-paginated `/v2/executions?blobs=0`, JSON `/v2/executions/{id}/logs` with secret redaction, `/v2/proposals`). Supports Server HTTP (Ed25519 `X-Sn-Sig` v2 signing or bearer) and local Companion Unix/loopback transport.
+- **`control/`**: Wire-exact read-only Sentinel Control v2 client (`/v2/identity`, flat dotted `/v2/capabilities`, `/v2/health/live`, `/v2/health/ready`, `/v2/diagnostics`, cursor-paginated `/v2/executions?blobs=0`, JSON `/v2/executions/{id}/logs` with secret redaction, `/v2/proposals`). Supports Server HTTP (Ed25519 `X-Sn-Sig` v2 signing or bearer) and local Companion Unix/loopback transport. Credential scopes are explicit: a `fleet_observer` credential is unscoped/privileged for global observation, while a `kit_scoped` credential is refused client-side on global `/v2` observation and legacy `/hl` `/fl` `/src` `/ex` `/lg` `/git` `/fs` endpoints with no fallback to a broader credential or legacy adapter.
 - **`catalog/`**: Edition kit and flow catalog adapter (`/hl/kt`, `/fl`) preserving Server load-error rows and deterministic sorting.
 - **`mesh/`**: Explicit Sentinel-over-`ndx-ip` Mesh routes (`/ops/v1/health`, `/ops/v1/inventory`, `/ops/v1/flows`, `/ops/v1/executions/{id}`) with zero silent fallback to HTTP.
 - **`operator/`**: Private Sentinel Companion P23 review client talking exclusively to `.sentinel/operator.sock` (`/v2/operator/proposals*`, single-use `BeginChallenge` + `Decide`, `Approval != Dispatch`, `>=100` truncation flag, `unknown_outcome` detection).
