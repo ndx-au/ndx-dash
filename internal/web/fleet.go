@@ -16,6 +16,7 @@ import (
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/catalog"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/control"
+	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/mesh"
 )
 
 // FleetTarget configures one live NDX Sentinel instance for multi-instance fleet supervision.
@@ -26,6 +27,7 @@ type FleetTarget struct {
 	Transport string // e.g. "https", "unix", "ndx-mesh"
 	Control   *control.Client
 	Catalog   *catalog.Client
+	Mesh      *mesh.Client
 	Legacy    *sentinel.Client
 }
 
@@ -874,6 +876,50 @@ func (s *server) summarizeLiveTarget(ctx context.Context, r *http.Request, a *se
 		}
 		return sum
 	}
+	if t.Mesh != nil && t.Control == nil {
+		// Fabric-gated observation: ndx-ip grant controls reachability to the
+		// Sentinel Server internal/mesh read routes. The fabric surface is
+		// limited to /ops/v1/{health,inventory,flows,executions/<id>}; other
+		// observations are explicitly unsupported over fabric, not errors.
+		// execution-read is owner-scoped, so broad history is not available.
+		sum.CredentialScope = m.CredentialScopeFabricGrant
+		sum.Transport = "ndx-mesh"
+		sum.Coverage = m.CoveragePartial
+		sum.CoverageLabel = m.CoveragePartial.Label()
+		sum.Signals.HealthReady = m.SignalUnsupportedOverFabric
+		sum.Signals.Capabilities = m.SignalUnsupportedOverFabric
+		sum.Signals.Diagnostics = m.SignalUnsupportedOverFabric
+		sum.Signals.Executions = m.SignalUnsupportedOverFabric
+		probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if _, err := t.Mesh.Health(probeCtx); err == nil {
+			sum.Signals.HealthLive = m.SignalOK
+			sum.Signals.Identity = m.SignalOK
+			sum.Healthy = true
+			sum.Freshness = "Fresh"
+		} else {
+			st := mesh.SignalStateOf(err)
+			sum.Signals.HealthLive = st
+			sum.Signals.Identity = st
+			sum.Error = err.Error()
+		}
+		if inv, err := t.Mesh.Inventory(probeCtx); err == nil {
+			sum.KitCount = len(inv.Kits)
+			sum.Signals.Kits = m.SignalOK
+			if sum.Freshness == "Unknown" {
+				sum.Freshness = "Fresh"
+			}
+		} else {
+			sum.Signals.Kits = mesh.SignalStateOf(err)
+		}
+		if flows, err := t.Mesh.Flows(probeCtx); err == nil {
+			sum.FlowCount = len(flows)
+			sum.Signals.Flows = m.SignalOK
+		} else {
+			sum.Signals.Flows = mesh.SignalStateOf(err)
+		}
+		return sum
+	}
 	if t.Legacy != nil {
 		sum.CredentialScope = t.Legacy.Scope()
 		live := t.Legacy.WithGeneration(a.target.Generation)
@@ -1046,6 +1092,9 @@ func (s *server) handleFleet(w http.ResponseWriter, r *http.Request, a *session)
 	if isCompanionTarget(*found) {
 		cov = m.CoveragePrincipalOnly
 	}
+	if found.Mesh != nil && found.Control == nil && found.Legacy == nil {
+		cov = m.CoveragePartial
+	}
 	sourceLabel := "LIVE · " + found.ID
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
@@ -1111,6 +1160,31 @@ func (s *server) handleFleet(w http.ResponseWriter, r *http.Request, a *session)
 			enc.Encode(resp)
 			return
 		}
+		if found.Mesh != nil && found.Control == nil && found.Legacy == nil {
+			inv, err := found.Mesh.Inventory(ctx)
+			if err != nil {
+				http.Error(w, mesh.SignalStateOf(err).Label()+": "+err.Error(), http.StatusBadGateway)
+				return
+			}
+			for _, k := range inv.Kits {
+				resp.Kits = append(resp.Kits, m.CatalogKit{
+					Ref: m.ResourceRef{TargetID: found.ID, Kind: "kit", ID: k}, KitName: k, DisplayName: k, Enabled: true,
+				})
+			}
+			flows, err := found.Mesh.Flows(ctx)
+			if err != nil {
+				http.Error(w, mesh.SignalStateOf(err).Label()+": "+err.Error(), http.StatusBadGateway)
+				return
+			}
+			for _, f := range flows {
+				resp.Flows = append(resp.Flows, m.CatalogFlow{
+					Ref: m.ResourceRef{TargetID: found.ID, Kind: "flow", ID: f.Name}, ID: f.Name, Name: f.Name,
+					Description: f.Flow, Capability: f.Capability, Consequence: f.Consequence, Exported: true,
+				})
+			}
+			enc.Encode(resp)
+			return
+		}
 		if found.Legacy != nil {
 			k, f := found.Legacy.WithGeneration(a.target.Generation).Catalog()
 			if k.Verification == m.Failed {
@@ -1146,6 +1220,10 @@ func (s *server) handleFleet(w http.ResponseWriter, r *http.Request, a *session)
 		return
 
 	case len(parts) == 2 && sub == "executions":
+		if found.Mesh != nil && found.Control == nil && found.Legacy == nil {
+			http.Error(w, "unsupported over fabric: Sentinel mesh exposes only owner-scoped execution-read by id, not execution history", http.StatusNotImplemented)
+			return
+		}
 		limit := parsePositiveInt(r.URL.Query().Get("limit"), 20, 100)
 		cursor := parseNonNegInt64(r.URL.Query().Get("cursor"))
 		resp := FleetExecutionsResponse{
@@ -1213,6 +1291,10 @@ func (s *server) handleFleet(w http.ResponseWriter, r *http.Request, a *session)
 		return
 
 	case len(parts) == 4 && sub == "executions" && parts[3] == "logs":
+		if found.Mesh != nil && found.Control == nil && found.Legacy == nil {
+			http.Error(w, "unsupported over fabric: Sentinel mesh does not expose execution logs", http.StatusNotImplemented)
+			return
+		}
 		eid := parts[2]
 		resp := FleetLogsResponse{
 			TargetID:    found.ID,

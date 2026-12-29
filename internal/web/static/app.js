@@ -445,13 +445,16 @@ function signalLabel(state) {
     case 'auth_failed': return 'Auth failed'
     case 'unreachable': return 'Unreachable'
     case 'decode_error': return 'Decode error'
+    case 'stale': return 'Stale'
+    case 'unsupported_over_fabric': return 'Unsupported over fabric'
     default: return 'Error'
   }
 }
 
 function signalClass(state) {
   if (state === 'ok') return 'status-ok'
-  if (state === 'policy_denied' || state === 'auth_failed') return 'status-warn'
+  if (state === 'unsupported_over_fabric') return 'status-neutral'
+  if (state === 'policy_denied' || state === 'auth_failed' || state === 'stale') return 'status-warn'
   return 'status-bad'
 }
 

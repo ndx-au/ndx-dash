@@ -54,12 +54,15 @@ const (
 	CredentialScopeUnspecified   CredentialScope = ""
 	CredentialScopeFleetObserver CredentialScope = "fleet_observer"
 	CredentialScopeKitScoped     CredentialScope = "kit_scoped"
+	// CredentialScopeFabricGrant is a read-only ndx-ip fabric grant issued to
+	// the observing node; it controls reachability only.
+	CredentialScopeFabricGrant CredentialScope = "fabric_grant"
 )
 
 // Valid reports whether s is one of the defined credential scopes.
 func (s CredentialScope) Valid() bool {
 	switch s {
-	case CredentialScopeUnspecified, CredentialScopeFleetObserver, CredentialScopeKitScoped:
+	case CredentialScopeUnspecified, CredentialScopeFleetObserver, CredentialScopeKitScoped, CredentialScopeFabricGrant:
 		return true
 	default:
 		return false
@@ -73,6 +76,8 @@ func (s CredentialScope) Label() string {
 		return "Fleet Observer"
 	case CredentialScopeKitScoped:
 		return "Kit Scoped"
+	case CredentialScopeFabricGrant:
+		return "Fabric Grant"
 	default:
 		return "Unspecified"
 	}
@@ -91,14 +96,19 @@ const (
 	SignalAuthFailed    SignalState = "auth_failed"
 	SignalUnreachable   SignalState = "unreachable"
 	SignalDecodeError   SignalState = "decode_error"
-	SignalError         SignalState = "error"
+	// SignalStale indicates a stale policy/directory view (treat as unavailable).
+	SignalStale SignalState = "stale"
+	// SignalUnsupportedOverFabric indicates a field the fabric read surface does not expose.
+	SignalUnsupportedOverFabric SignalState = "unsupported_over_fabric"
+	SignalError                 SignalState = "error"
 )
 
 // Valid reports whether s is one of the defined signal states.
 func (s SignalState) Valid() bool {
 	switch s {
 	case SignalOK, SignalNotConfigured, SignalUnavailable, SignalPolicyDenied,
-		SignalAuthFailed, SignalUnreachable, SignalDecodeError, SignalError:
+		SignalAuthFailed, SignalUnreachable, SignalDecodeError, SignalStale,
+		SignalUnsupportedOverFabric, SignalError:
 		return true
 	default:
 		return false
@@ -122,6 +132,10 @@ func (s SignalState) Label() string {
 		return "Unreachable"
 	case SignalDecodeError:
 		return "Decode error"
+	case SignalStale:
+		return "Stale"
+	case SignalUnsupportedOverFabric:
+		return "Unsupported over fabric"
 	default:
 		return "Error"
 	}

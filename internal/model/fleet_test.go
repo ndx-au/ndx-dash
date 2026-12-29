@@ -254,6 +254,8 @@ func TestSignalStateLabelsAndValidity(t *testing.T) {
 		{SignalAuthFailed, "Auth failed", true},
 		{SignalUnreachable, "Unreachable", true},
 		{SignalDecodeError, "Decode error", true},
+		{SignalStale, "Stale", true},
+		{SignalUnsupportedOverFabric, "Unsupported over fabric", true},
 		{SignalError, "Error", true},
 		{SignalState("bogus"), "Error", false},
 	}
@@ -279,6 +281,7 @@ func TestCredentialScopeValidity(t *testing.T) {
 		{CredentialScopeUnspecified, "Unspecified", true},
 		{CredentialScopeFleetObserver, "Fleet Observer", true},
 		{CredentialScopeKitScoped, "Kit Scoped", true},
+		{CredentialScopeFabricGrant, "Fabric Grant", true},
 		{CredentialScope("bogus"), "Unspecified", false},
 	}
 	for _, tc := range cases {

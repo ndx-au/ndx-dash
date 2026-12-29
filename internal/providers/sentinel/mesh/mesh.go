@@ -241,7 +241,7 @@ func (c *Client) call(ctx context.Context, serviceName, path string) ([]byte, er
 		return nil, err
 	}
 	if callRes.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("sentinel mesh: broker call failed (status %d)", callRes.StatusCode)
+		return nil, brokerError(callRes.StatusCode, rawResp)
 	}
 	var resp brokerResponse
 	if err := decodeStrictValue(rawResp, &resp); err != nil {
