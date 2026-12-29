@@ -44,6 +44,122 @@ func (c Coverage) Valid() bool {
 	}
 }
 
+// CredentialScope declares the intended access scope of a target credential.
+// A fleet observer credential is unscoped and privileged (broad read access);
+// a kit-scoped credential is limited to kit operations and scoped SSE and
+// must never be sent to global observation endpoints.
+type CredentialScope string
+
+const (
+	CredentialScopeUnspecified   CredentialScope = ""
+	CredentialScopeFleetObserver CredentialScope = "fleet_observer"
+	CredentialScopeKitScoped     CredentialScope = "kit_scoped"
+	// CredentialScopeFabricGrant is a read-only ndx-ip fabric grant issued to
+	// the observing node; it controls reachability only.
+	CredentialScopeFabricGrant CredentialScope = "fabric_grant"
+)
+
+// Valid reports whether s is one of the defined credential scopes.
+func (s CredentialScope) Valid() bool {
+	switch s {
+	case CredentialScopeUnspecified, CredentialScopeFleetObserver, CredentialScopeKitScoped, CredentialScopeFabricGrant:
+		return true
+	default:
+		return false
+	}
+}
+
+// Label returns a human-readable label for the scope.
+func (s CredentialScope) Label() string {
+	switch s {
+	case CredentialScopeFleetObserver:
+		return "Fleet Observer"
+	case CredentialScopeKitScoped:
+		return "Kit Scoped"
+	case CredentialScopeFabricGrant:
+		return "Fabric Grant"
+	default:
+		return "Unspecified"
+	}
+}
+
+// SignalState describes the outcome of one read-only observation attempt.
+// It makes API-unavailable, policy-denied, and transport failures explicit
+// instead of flattening them into a single error string.
+type SignalState string
+
+const (
+	SignalOK            SignalState = "ok"
+	SignalNotConfigured SignalState = "not_configured"
+	SignalUnavailable   SignalState = "unavailable"
+	SignalPolicyDenied  SignalState = "policy_denied"
+	SignalAuthFailed    SignalState = "auth_failed"
+	SignalUnreachable   SignalState = "unreachable"
+	SignalDecodeError   SignalState = "decode_error"
+	// SignalStale indicates a stale policy/directory view (treat as unavailable).
+	SignalStale SignalState = "stale"
+	// SignalUnsupportedOverFabric indicates a field the fabric read surface does not expose.
+	SignalUnsupportedOverFabric SignalState = "unsupported_over_fabric"
+	SignalError                 SignalState = "error"
+)
+
+// Valid reports whether s is one of the defined signal states.
+func (s SignalState) Valid() bool {
+	switch s {
+	case SignalOK, SignalNotConfigured, SignalUnavailable, SignalPolicyDenied,
+		SignalAuthFailed, SignalUnreachable, SignalDecodeError, SignalStale,
+		SignalUnsupportedOverFabric, SignalError:
+		return true
+	default:
+		return false
+	}
+}
+
+// Label returns a human-readable label for use in text UIs and reports.
+func (s SignalState) Label() string {
+	switch s {
+	case SignalOK:
+		return "OK"
+	case SignalNotConfigured:
+		return "Not configured"
+	case SignalUnavailable:
+		return "API unavailable"
+	case SignalPolicyDenied:
+		return "Policy denied"
+	case SignalAuthFailed:
+		return "Auth failed"
+	case SignalUnreachable:
+		return "Unreachable"
+	case SignalDecodeError:
+		return "Decode error"
+	case SignalStale:
+		return "Stale"
+	case SignalUnsupportedOverFabric:
+		return "Unsupported over fabric"
+	default:
+		return "Error"
+	}
+}
+
+// OK reports whether the observation succeeded.
+func (s SignalState) OK() bool { return s == SignalOK }
+
+// FleetSignals records the per-endpoint observation state for one Sentinel instance.
+// A signal is OK only when the endpoint answered 200 with a valid payload.
+type FleetSignals struct {
+	HealthLive   SignalState `json:"health_live"`
+	HealthReady  SignalState `json:"health_ready"`
+	Identity     SignalState `json:"identity"`
+	Capabilities SignalState `json:"capabilities"`
+	Diagnostics  SignalState `json:"diagnostics"`
+	Kits         SignalState `json:"kits"`
+	Flows        SignalState `json:"flows"`
+	Executions   SignalState `json:"executions"`
+}
+
+// ExecutionsObserved reports whether the executions endpoint answered.
+func (s FleetSignals) ExecutionsObserved() bool { return s.Executions.OK() }
+
 // ObservationVersion tracks monotonic local collection progress alongside
 // upstream revisions, same-generation view sequences, and consensus generations.
 type ObservationVersion struct {

@@ -20,7 +20,7 @@ NDX Dash builds as one static pure-Go binary (`CGO_ENABLED=0`) for Linux, macOS 
 
 The binary shares one Go core across four operator surfaces:
 
-- **Web console (`ndx-dash web`)**: Responsive Desktop + Mobile embedded Go `net/http` backend with Server-Sent Events (SSE). Supports `--operator-socket`, `--opsbase-repo`, `--pulse-data-dir`, `--nominations-dir`, `--streams`, `--sentinel-profile`, and `--demo`.
+- **Web console (`ndx-dash web`)**: Responsive Desktop + Mobile embedded Go `net/http` backend with Server-Sent Events (SSE). Supports `--operator-socket`, `--opsbase-repo`, `--pulse-data-dir`, `--nominations-dir`, `--streams`, `--sentinel-profile`, `--sentinel-mesh-socket` + `--sentinel-mesh-target`, and `--demo`.
 - **Terminal UI (`ndx-dash tui`)**: Multi-source Bubble Tea interface (`1`–`4` pillars, `:` commands, `H` Hints Mode) that opens zero listening TCP sockets.
 - **Pulse & Ops-Base CLI (`ndx-dash pulse`)**: Headless `publish` (`--dry-run` preview + outbound push), `inbox` (Git Ops-Base nomination polling), and `serve` (isolated Pulse Receiver listener).
 - **Scriptable CLI**: `status`, `peers`, `events --follow`, `why`, `inspect`, `migrate`, and high-assurance `admin` commands.

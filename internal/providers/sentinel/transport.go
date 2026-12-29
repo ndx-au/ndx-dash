@@ -41,6 +41,9 @@ type Config struct {
 	URL, Socket, Bearer, ProfileID, InstanceID string
 	Key                                        ed25519.PrivateKey
 	Generation                                 uint64
+	// Scope declares the intended credential access scope. The legacy adapter
+	// only speaks global endpoints, so a kit-scoped credential is refused.
+	Scope m.CredentialScope `json:"scope,omitempty"`
 }
 type Client struct {
 	cfg    Config
@@ -63,7 +66,15 @@ func ValidateCompanionAccess(remoteAddr string) error {
 func (c *Client) Companion() bool      { return c.cfg.Transport == TransportCompanionLocal }
 func (c *Client) Source() m.Provenance { return c.source }
 
+// Scope returns the configured credential access scope.
+func (c *Client) Scope() m.CredentialScope { return c.cfg.Scope }
+
 func New(cfg Config) (*Client, error) {
+	if !cfg.Scope.Valid() || cfg.Scope == m.CredentialScopeKitScoped {
+		// The legacy adapter only speaks global endpoints; a kit-scoped
+		// credential must use the Control v2 scoped routes instead.
+		return nil, invalid
+	}
 	p := m.Provenance{SourceKind: m.SourceLive, ProfileID: cfg.ProfileID, InstanceID: cfg.InstanceID, Generation: cfg.Generation}
 	if !p.Valid() || !safeID(cfg.ProfileID) || !safeID(cfg.InstanceID) {
 		return nil, invalid

@@ -240,3 +240,56 @@ func TestFleetTypesJSONRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected preflight round-trip: %+v", out.Preflight)
 	}
 }
+
+func TestSignalStateLabelsAndValidity(t *testing.T) {
+	cases := []struct {
+		state SignalState
+		label string
+		valid bool
+	}{
+		{SignalOK, "OK", true},
+		{SignalNotConfigured, "Not configured", true},
+		{SignalUnavailable, "API unavailable", true},
+		{SignalPolicyDenied, "Policy denied", true},
+		{SignalAuthFailed, "Auth failed", true},
+		{SignalUnreachable, "Unreachable", true},
+		{SignalDecodeError, "Decode error", true},
+		{SignalStale, "Stale", true},
+		{SignalUnsupportedOverFabric, "Unsupported over fabric", true},
+		{SignalError, "Error", true},
+		{SignalState("bogus"), "Error", false},
+	}
+	for _, tc := range cases {
+		if got := tc.state.Label(); got != tc.label {
+			t.Errorf("SignalState(%q).Label() = %q, want %q", tc.state, got, tc.label)
+		}
+		if got := tc.state.Valid(); got != tc.valid {
+			t.Errorf("SignalState(%q).Valid() = %v, want %v", tc.state, got, tc.valid)
+		}
+	}
+	if !SignalOK.OK() || SignalPolicyDenied.OK() {
+		t.Fatal("SignalState.OK() mismatch")
+	}
+}
+
+func TestCredentialScopeValidity(t *testing.T) {
+	cases := []struct {
+		scope CredentialScope
+		label string
+		valid bool
+	}{
+		{CredentialScopeUnspecified, "Unspecified", true},
+		{CredentialScopeFleetObserver, "Fleet Observer", true},
+		{CredentialScopeKitScoped, "Kit Scoped", true},
+		{CredentialScopeFabricGrant, "Fabric Grant", true},
+		{CredentialScope("bogus"), "Unspecified", false},
+	}
+	for _, tc := range cases {
+		if got := tc.scope.Label(); got != tc.label {
+			t.Errorf("CredentialScope(%q).Label() = %q, want %q", tc.scope, got, tc.label)
+		}
+		if got := tc.scope.Valid(); got != tc.valid {
+			t.Errorf("CredentialScope(%q).Valid() = %v, want %v", tc.scope, got, tc.valid)
+		}
+	}
+}

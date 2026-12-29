@@ -30,6 +30,7 @@ import (
 	"github.com/ndx-au/ndx-dash/internal/providers/ndxip"
 	"github.com/ndx-au/ndx-dash/internal/providers/opsbase"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel"
+	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/mesh"
 	"github.com/ndx-au/ndx-dash/internal/providers/sentinel/operator"
 	"github.com/ndx-au/ndx-dash/internal/pulse"
 	"github.com/ndx-au/ndx-ip/core/identity"
@@ -134,6 +135,8 @@ func Run(args []string) error {
 	f := flag.NewFlagSet("web", flag.ContinueOnError)
 	hp := f.String("hermes-profile", "", "absolute private Hermes review JSON profile")
 	profile := f.String("sentinel-profile", "", "absolute private NDX Sentinel JSON profile")
+	meshSocket := f.String("sentinel-mesh-socket", "", "absolute private ndx-netd broker Unix socket for fabric-gated Sentinel observation")
+	meshTarget := f.String("sentinel-mesh-target", "", "Sentinel Server ndi: device id or DNS name reached through --sentinel-mesh-socket")
 	clustersFile := f.String("clusters", "", "optional absolute private JSON cluster list")
 	f.BoolVar(&c.demo, "demo", false, "isolated synthetic dashboard")
 	f.StringVar(&c.listen, "listen", "127.0.0.1:8787", "TCP address")
@@ -256,6 +259,30 @@ func Run(args []string) error {
 			return err
 		}
 		c.targetClient = client
+	}
+	if *meshSocket != "" || *meshTarget != "" {
+		if c.demo {
+			return errors.New("--sentinel-mesh-socket requires live mode")
+		}
+		if *meshSocket == "" || *meshTarget == "" {
+			return errors.New("--sentinel-mesh-socket and --sentinel-mesh-target must be given together")
+		}
+		mc, err := mesh.New(mesh.Config{Socket: *meshSocket, Target: *meshTarget})
+		if err != nil {
+			return err
+		}
+		c.fleet = append(c.fleet, FleetTarget{ID: *meshTarget, Name: *meshTarget, Edition: "server", Transport: "ndx-mesh", Mesh: mc})
+		if c.targetClient != nil {
+			name := c.targetClient.Source().InstanceID
+			if name == "" {
+				name = "NDX Sentinel"
+			}
+			edition, transport := "server", "https"
+			if c.targetClient.Companion() {
+				edition, transport = "companion", "local"
+			}
+			c.fleet = append(c.fleet, FleetTarget{ID: name, Name: name, Edition: edition, Transport: transport, Legacy: c.targetClient})
+		}
 	}
 	var history *events.HistoryStore
 	if c.eventLog != "" {

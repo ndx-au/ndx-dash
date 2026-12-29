@@ -26,6 +26,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ndx-au/ndx-dash/internal/auth"
+	"github.com/ndx-au/ndx-dash/internal/model"
 	"github.com/ndx-au/ndx-dash/internal/privatefile"
 )
 
@@ -94,6 +95,10 @@ type Config struct {
 	RootCAs           *x509.CertPool
 	Timeout           time.Duration
 	AllowInsecureHTTP bool
+	// Scope declares the intended credential access scope. A kit-scoped
+	// credential is refused client-side on global observation endpoints and
+	// never falls back to a broader credential.
+	Scope model.CredentialScope
 }
 
 // Client is a read-only Sentinel Control v2 HTTP/Unix client.
@@ -101,6 +106,7 @@ type Client struct {
 	cfg     Config
 	baseURL string
 	http    *http.Client
+	scope   model.CredentialScope
 }
 
 // ValidateCompanionAccess rejects any non-loopback caller address (BFF guard).
@@ -122,6 +128,9 @@ func ValidateCompanionAccess(remoteAddr string) error {
 
 // New constructs a validated Control v2 client.
 func New(cfg Config) (*Client, error) {
+	if !cfg.Scope.Valid() {
+		return nil, ErrInvalidConfig
+	}
 	timeout := cfg.Timeout
 	if timeout <= 0 {
 		timeout = defaultTimeout
@@ -208,6 +217,7 @@ func New(cfg Config) (*Client, error) {
 	return &Client{
 		cfg:     cfg,
 		baseURL: baseURL,
+		scope:   cfg.Scope,
 		http: &http.Client{
 			Transport: tr,
 			Timeout:   timeout,
@@ -232,11 +242,17 @@ func parseBaseURL(raw string) (*url.URL, error) {
 // Transport returns the configured transport mode.
 func (c *Client) Transport() Transport { return c.cfg.Transport }
 
+// Scope returns the configured credential access scope.
+func (c *Client) Scope() model.CredentialScope { return c.scope }
+
 // Get performs an authenticated bounded GET request against the configured target.
 // It never follows redirects and caps response reads at MaxBodyBytes.
 func (c *Client) Get(ctx context.Context, path string) ([]byte, int, error) {
 	if !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "\r\n\x00") {
 		return nil, 0, fmt.Errorf("sentinel control: invalid request path %q", path)
+	}
+	if c.scope == model.CredentialScopeKitScoped && IsGlobalObservationPath(path) {
+		return nil, http.StatusForbidden, scopeDenied(path)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {

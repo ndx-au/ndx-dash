@@ -436,6 +436,28 @@ function setFleetTab(tab) {
   else if (tab === 'executions') loadFleetExecutions(inst, 0).catch(fail)
 }
 
+function signalLabel(state) {
+  switch (state) {
+    case 'ok': return 'OK'
+    case 'not_configured': return 'Not configured'
+    case 'unavailable': return 'API unavailable'
+    case 'policy_denied': return 'Policy denied'
+    case 'auth_failed': return 'Auth failed'
+    case 'unreachable': return 'Unreachable'
+    case 'decode_error': return 'Decode error'
+    case 'stale': return 'Stale'
+    case 'unsupported_over_fabric': return 'Unsupported over fabric'
+    default: return 'Error'
+  }
+}
+
+function signalClass(state) {
+  if (state === 'ok') return 'status-ok'
+  if (state === 'unsupported_over_fabric') return 'status-neutral'
+  if (state === 'policy_denied' || state === 'auth_failed' || state === 'stale') return 'status-warn'
+  return 'status-bad'
+}
+
 function renderFleetSummary(inst) {
   const body = $('#fleet-detail-body')
   const groups = {}
@@ -470,16 +492,29 @@ function renderFleetSummary(inst) {
         el('p', {className: 'muted', textContent: 'No license payload reported by this instance. License is optional and never hides kits or executions.'})
       )
 
+  const signalEntries = Object.entries(inst.signals || {})
+  const signalsBlock = signalEntries.length ? el('div', {className: 'group-card'},
+    el('h3', {textContent: 'Observation signals'}),
+    el('ul', {className: 'cap-list'},
+      ...signalEntries.map(([name, state]) => el('li', {},
+        el('code', {textContent: name.replace(/_/g, ' ')}),
+        el('span', {className: 'status-pill ' + signalClass(state), textContent: signalLabel(state)})
+      ))
+    )
+  ) : null
+
   body.replaceChildren(...[
     inst.error ? el('p', {className: 'warning', textContent: inst.error}) : null,
     metaDL([
       ['Edition', inst.edition_label || editionName(inst.edition)],
       ['Transport', inst.transport],
       ['Coverage', inst.coverage_label || inst.coverage],
+      ['Credential scope', inst.credential_scope ? inst.credential_scope : 'Unspecified'],
       ['Health / Ready', (inst.healthy ? 'Healthy' : 'Unhealthy') + ' · ' + (inst.ready ? 'Ready' : 'Not ready')],
       ['Durable ledger', inst.ledger_available ? 'Available' : 'Unavailable'],
       ['Principal / Version', [inst.principal, inst.version].filter(Boolean).join(' · ') || '—']
     ]),
+    signalsBlock,
     el('h3', {textContent: 'Grouped capabilities'}),
     capCards.length ? el('div', {className: 'cap-grid'}, ...capCards) : el('p', {className: 'muted', textContent: 'No capability flags reported.'}),
     licBlock
